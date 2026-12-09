@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.3.1",
+      "tag": "dcna-v0.3.1",
+      "builtAt": "2026-12-09T15:12:29Z",
+      "notes": "- Hiện chi tiết từng bước trạng thái khi tự đồng bộ (**Đang kết nối Wi-Fi...** → **Đã kết nối - Đang đồng bộ...** → **Đang tải tiến độ lên...**) kèm nút **Hủy** (chạm thanh trạng thái khi đang đọc, hoặc chạm/nhấn phím khi vào chế độ ngủ).\n- Tăng thời gian chờ tối đa lên 30 giây và bỏ các lượt tải trùng lặp để tự đồng bộ với Readest kịp hoàn tất khi mở sách và khi thức dậy.\n- Tăng tốc **Đồng bộ khi vào chế độ ngủ** (bỏ quét Wi-Fi thừa và bước kiểm tra không cần thiết), đồng bộ xong trước khi hiện ảnh bìa ngủ để nhấn nút nguồn đánh thức máy nhạy ngay.\n- Nạp từ bản 0.3.0: dùng **Cập nhật** trên trang nạp web (giữ nguyên Wi-Fi và cài đặt).",
+      "manifest": "firmware/0.3.1/manifest.json"
+    },
+    {
       "version": "0.3.0",
       "tag": "dcna-v0.3.0",
       "builtAt": "2026-12-09T14:08:30Z",

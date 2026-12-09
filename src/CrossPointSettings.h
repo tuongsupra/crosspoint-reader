@@ -354,6 +354,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t lineGuideMode = 0;
   int8_t lineGuideOffset = 2;
   uint8_t lineGuideTone = 0;
+  uint8_t dcnaAutoSyncOpen = 1;
 #endif
   // OPDS download destination folder ("" = SD root). Global; edited from the
   // OPDS server list. Persisted via a category-less SettingInfo::String in

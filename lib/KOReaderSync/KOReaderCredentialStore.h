@@ -46,7 +46,11 @@ class KOReaderCredentialStore : public PersistableStore<KOReaderCredentialStore>
   DocumentMatchMethod matchMethod = DocumentMatchMethod::FILENAME;  // Default to filename for compatibility
   bool sendMetadata = true;                                         // Send document metadata with progress sync
   bool syncClippings = false;                                       // Opt-in crosspoint-sync extension
-  bool syncOnSleep = false;                                         // Sync the open book when the device sleeps
+#if CUSTOM_DCNA_FEATURES
+  bool syncOnSleep = true;  // Sync the open book when the device sleeps
+#else
+  bool syncOnSleep = false;  // Sync the open book when the device sleeps
+#endif
   KOReaderSyncBehavior syncBehavior = KOReaderSyncBehavior::SMART;
   KOReaderServerType serverType = KOReaderServerType::CROSSPOINT;
 

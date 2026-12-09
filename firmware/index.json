@@ -1,0 +1,11 @@
+{
+  "releases": [
+    {
+      "version": "0.1.0",
+      "tag": "dcna-v0.1.0",
+      "builtAt": "2026-12-09T07:12:19Z",
+      "notes": "- Bản CrossPoint M4P nguyên gốc (nhánh `feat-metalio-eink4plus` @ `82b59e2`), chưa có tính năng riêng.\n- Dùng để kiểm tra máy chạy được và thử plugin Readest.\n- Lần đầu chuyển từ CrossPink: dùng **Sao lưu toàn bộ** rồi **Cài đầy đủ** trên trang nạp.",
+      "manifest": "firmware/0.1.0/manifest.json"
+    }
+  ]
+}

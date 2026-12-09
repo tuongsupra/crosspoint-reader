@@ -160,4 +160,19 @@ TEST(AutoSyncPolicy, StatusBarCancelTapMatchesBottomStripOnly) {
   EXPECT_FALSE(dcna::isStatusBarCancelTap(100, 0, 64));
 }
 
+TEST(AutoSyncPolicy, SleepBatteryThresholdAllowsAtOrAboveTwentyOrUnknown) {
+  EXPECT_FALSE(dcna::sleepBatteryAllowsSync(0));
+  EXPECT_FALSE(dcna::sleepBatteryAllowsSync(19));
+  EXPECT_TRUE(dcna::sleepBatteryAllowsSync(20));
+  EXPECT_TRUE(dcna::sleepBatteryAllowsSync(100));
+  EXPECT_TRUE(dcna::sleepBatteryAllowsSync(-1));
+}
+
+TEST(AutoSyncPolicy, CancelBandHeightRespectsMinimumAndInsets) {
+  EXPECT_EQ(dcna::statusBarCancelBandPx(0, 20), 64);
+  EXPECT_EQ(dcna::statusBarCancelBandPx(10, 30), 64);
+  EXPECT_EQ(dcna::statusBarCancelBandPx(40, 32), 96);
+  EXPECT_EQ(dcna::statusBarCancelBandPx(-10, -5), 64);
+}
+
 }  // namespace

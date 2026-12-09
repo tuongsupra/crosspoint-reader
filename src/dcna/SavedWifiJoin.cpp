@@ -50,7 +50,10 @@ bool tryConnectNetwork(const WifiCredential& network, const uint32_t startedMs, 
     if (cancelFlag.load(std::memory_order_acquire)) break;
 
     const wl_status_t st = WiFi.status();
-    if (st == WL_CONNECTED) return true;
+    if (st == WL_CONNECTED) {
+      WIFI_STORE.setLastConnectedSsid(network.ssid);
+      return true;
+    }
     if (st == WL_CONNECT_FAILED || st == WL_NO_SSID_AVAIL) break;
 
     const uint32_t now = static_cast<uint32_t>(millis());
@@ -60,7 +63,10 @@ bool tryConnectNetwork(const WifiCredential& network, const uint32_t startedMs, 
     vTaskDelay(pdMS_TO_TICKS(POLL_STEP_MS));
   }
 
-  if (WiFi.status() == WL_CONNECTED && !cancelFlag.load(std::memory_order_acquire)) return true;
+  if (WiFi.status() == WL_CONNECTED && !cancelFlag.load(std::memory_order_acquire)) {
+    WIFI_STORE.setLastConnectedSsid(network.ssid);
+    return true;
+  }
   LOG_INF("DCNA_WIFI", "Join of %s did not complete (status=%d cancel=%d)", network.ssid.c_str(),
           static_cast<int>(WiFi.status()), cancelFlag.load(std::memory_order_acquire) ? 1 : 0);
   return false;

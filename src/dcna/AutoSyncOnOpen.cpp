@@ -58,6 +58,7 @@ enum class WorkerCommand : uint8_t {
 std::atomic<bool> gWorkerActive{false};
 // Accessed only on the main loop task (setup/goHome/loadBook/launchKOReaderSync).
 std::string gSuppressedPath;
+bool gWifiStoreLoadedOnce = false;
 
 void logHeap(const char* stage) {
   const auto internal = HalMemory::getInternalHeap();
@@ -78,7 +79,7 @@ const char* stageLabel(const AutoSyncStage stage) {
     case AutoSyncStage::Pulling:
       return tr(STR_DCNA_SYNC_PULLING);
     case AutoSyncStage::Pushing:
-      return tr(STR_DCNA_SYNC_PUSHING);
+      return tr(STR_UPLOAD_PROGRESS);
     case AutoSyncStage::Idle:
       return nullptr;
   }
@@ -228,6 +229,8 @@ void AutoSyncOnOpen::suppressNextOpen(const std::string& path) { gSuppressedPath
 
 void AutoSyncOnOpen::clearSuppression() { gSuppressedPath.clear(); }
 
+bool AutoSyncOnOpen::isWorkerActive() { return gWorkerActive.load(std::memory_order_acquire); }
+
 void AutoSyncOnOpen::prepare(const std::string& path) {
   bookPath = path;
   openStartMs = static_cast<uint32_t>(millis());
@@ -239,6 +242,7 @@ void AutoSyncOnOpen::prepare(const std::string& path) {
   displayStage.store(AutoSyncStage::Idle, std::memory_order_release);
   indicatorDrawn.store(false, std::memory_order_release);
   toastActive.store(false, std::memory_order_release);
+  toastTimerStarted.store(false, std::memory_order_release);
 
   const bool suppressed = !gSuppressedPath.empty() && gSuppressedPath == path;
   gSuppressedPath.clear();
@@ -264,8 +268,9 @@ void AutoSyncOnOpen::prepare(const std::string& path) {
     return;
   }
 
-  if (WIFI_STORE.getCredentialCount() == 0) {
+  if (!gWifiStoreLoadedOnce && WIFI_STORE.getCredentialCount() == 0) {
     WIFI_STORE.loadFromFile();
+    gWifiStoreLoadedOnce = true;
   }
   const bool hasSavedWifi = WIFI_STORE.getCredentialCount() > 0;
 
@@ -303,6 +308,9 @@ void AutoSyncOnOpen::onPageRendered(GfxRenderer& renderer) {
             static_cast<unsigned>(SETTINGS.dcnaAutoSyncOpen), armed ? 1u : 0u);
   }
   if (toastActive.load(std::memory_order_acquire)) {
+    if (!toastTimerStarted.exchange(true, std::memory_order_acq_rel)) {
+      toastStartMs.store(static_cast<uint32_t>(millis()), std::memory_order_release);
+    }
     GUI.drawPopup(renderer, tr(STR_DCNA_SYNCED_FROM_SERVER));
   }
 }
@@ -312,17 +320,25 @@ void AutoSyncOnOpen::decorateStatusTitle(std::string& title, const bool textLane
   const char* label = stageLabel(displayStage.load(std::memory_order_acquire));
   if (!label) return;
   indicatorDrawn.store(true, std::memory_order_release);
-  title = std::string(label) + " [" + tr(STR_CANCEL) + "]";
+  // Put "[Hủy]" first so narrow status bars never clip the cancel cue off the right edge.
+  title = std::string("[") + tr(STR_CANCEL) + "] " + label;
 }
 
 bool AutoSyncOnOpen::handleCancelInput(const GfxRenderer& renderer, const MappedInputManager& input) {
   if (displayStage.load(std::memory_order_acquire) == AutoSyncStage::Idle) return false;
+  if (!indicatorDrawn.load(std::memory_order_acquire)) return false;
   if (!input.hasTouch()) return false;
 
   int tx = 0;
   int ty = 0;
   if (!input.wasScreenTapped(tx, ty)) return false;
-  if (!isStatusBarCancelTap(ty, renderer.getScreenHeight())) return false;
+  int marginTop = 0;
+  int marginRight = 0;
+  int marginBottom = 0;
+  int marginLeft = 0;
+  renderer.getOrientedViewableTRBL(&marginTop, &marginRight, &marginBottom, &marginLeft);
+  const int cancelBandPx = statusBarCancelBandPx(marginBottom, UITheme::getReaderStatusBarHeight());
+  if (!isStatusBarCancelTap(ty, renderer.getScreenHeight(), cancelBandPx)) return false;
 
   LOG_INF("AUTOSYNC", "Cancelled by user tap on status bar");
   armed = false;
@@ -330,6 +346,7 @@ bool AutoSyncOnOpen::handleCancelInput(const GfxRenderer& renderer, const Mapped
   displayStage.store(AutoSyncStage::Idle, std::memory_order_release);
   indicatorDrawn.store(false, std::memory_order_release);
   toastActive.store(false, std::memory_order_release);
+  toastTimerStarted.store(false, std::memory_order_release);
   if (job) {
     job->cancelRequested.store(true, std::memory_order_release);
     xSemaphoreGive(job->cmdSem);
@@ -372,8 +389,10 @@ void AutoSyncOnOpen::startWorker(const int spineIndex, const int pageNumber) {
   }
 
   TaskHandle_t handle = nullptr;
+  // Priority 1 on Core 0 matches loopTask without contending with Core 1 rendering,
+  // avoiding starvation during partial chapter builds that skip loop delays.
   const BaseType_t created = xTaskCreatePinnedToCore(&workerTaskEntry, "DcnaAutoSync", WORKER_STACK_BYTES, taskArg,
-                                                     tskIDLE_PRIORITY, &handle, 0);
+                                                     tskIDLE_PRIORITY + 1, &handle, 0);
   if (created != pdPASS) {
     LOG_ERR("AUTOSYNC", "Failed to create DcnaAutoSync task");
     delete taskArg;
@@ -390,9 +409,10 @@ bool AutoSyncOnOpen::tick(const std::shared_ptr<Epub>& epub, GfxRenderer& render
                           const PositionCallback getPosition, const JumpCallback applyJump, void* ctx) {
   bool needsRepaint = false;
 
-  if (toastActive.load(std::memory_order_acquire) &&
-      (static_cast<uint32_t>(millis()) - toastStartMs) >= TOAST_DURATION_MS) {
+  if (toastActive.load(std::memory_order_acquire) && toastTimerStarted.load(std::memory_order_acquire) &&
+      (static_cast<uint32_t>(millis()) - toastStartMs.load(std::memory_order_acquire)) >= TOAST_DURATION_MS) {
     toastActive.store(false, std::memory_order_release);
+    toastTimerStarted.store(false, std::memory_order_release);
     needsRepaint = true;
   }
 
@@ -402,13 +422,18 @@ bool AutoSyncOnOpen::tick(const std::shared_ptr<Epub>& epub, GfxRenderer& render
     const CrossPointPosition startPos = getPosition ? getPosition(ctx) : CrossPointPosition{};
     lock.unlock();
     startWorker(startPos.spineIndex, startPos.pageNumber);
-    if (!job && indicatorDrawn.exchange(false, std::memory_order_acq_rel)) {
+    if (!job && !overlayOpen && indicatorDrawn.exchange(false, std::memory_order_acq_rel)) {
       needsRepaint = true;
     }
     return needsRepaint;
   }
 
-  if (!job) return needsRepaint;
+  if (!job) {
+    if (!overlayOpen && indicatorDrawn.exchange(false, std::memory_order_acq_rel) && !resultApplied) {
+      needsRepaint = true;
+    }
+    return needsRepaint;
+  }
 
   // Propagate worker stage transitions (JoiningWifi -> Pulling -> Pushing) to the status bar.
   if (!job->cancelRequested.load(std::memory_order_acquire) && !resultApplied) {
@@ -490,7 +515,7 @@ bool AutoSyncOnOpen::tick(const std::shared_ptr<Epub>& epub, GfxRenderer& render
 
         displayStage.store(AutoSyncStage::Idle, std::memory_order_release);
         indicatorDrawn.store(false, std::memory_order_release);
-        toastStartMs = static_cast<uint32_t>(millis());
+        toastTimerStarted.store(false, std::memory_order_release);
         toastActive.store(true, std::memory_order_release);
         resultApplied = true;
 
@@ -526,7 +551,7 @@ bool AutoSyncOnOpen::tick(const std::shared_ptr<Epub>& epub, GfxRenderer& render
   if (st == JobState::Finished && doneWithPull) {
     job.reset();
     displayStage.store(AutoSyncStage::Idle, std::memory_order_release);
-    if (indicatorDrawn.exchange(false, std::memory_order_acq_rel) && !resultApplied && !userMovedSinceOpen) {
+    if (!overlayOpen && indicatorDrawn.exchange(false, std::memory_order_acq_rel) && !resultApplied) {
       needsRepaint = true;
     }
   }
@@ -537,6 +562,7 @@ bool AutoSyncOnOpen::tick(const std::shared_ptr<Epub>& epub, GfxRenderer& render
 void AutoSyncOnOpen::onUserMoved() {
   userMovedSinceOpen = true;
   toastActive.store(false, std::memory_order_release);
+  toastTimerStarted.store(false, std::memory_order_release);
 }
 
 void AutoSyncOnOpen::cancelAndWait(const uint32_t maxWaitMs) {
@@ -544,6 +570,7 @@ void AutoSyncOnOpen::cancelAndWait(const uint32_t maxWaitMs) {
   displayStage.store(AutoSyncStage::Idle, std::memory_order_release);
   indicatorDrawn.store(false, std::memory_order_release);
   toastActive.store(false, std::memory_order_release);
+  toastTimerStarted.store(false, std::memory_order_release);
 
   if (!job) return;
 

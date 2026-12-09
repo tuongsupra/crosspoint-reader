@@ -47,6 +47,17 @@ bool isStatusBarCancelTap(const int tapY, const int screenHeight, const int canc
   return tapY >= screenHeight - cancelBandPx;
 }
 
+int statusBarCancelBandPx(const int bottomInsetPx, const int statusBarHeightPx) {
+  const int safeInset = bottomInsetPx > 0 ? bottomInsetPx : 0;
+  const int safeBar = statusBarHeightPx > 0 ? statusBarHeightPx : 0;
+  const int padded = safeInset + safeBar + AUTO_SYNC_CANCEL_PADDING_PX;
+  return padded > AUTO_SYNC_CANCEL_BAND_PX ? padded : AUTO_SYNC_CANCEL_BAND_PX;
+}
+
+bool sleepBatteryAllowsSync(const int batteryPercent) {
+  return batteryPercent < 0 || batteryPercent >= SLEEP_SYNC_MIN_BATTERY_PERCENT;
+}
+
 const char* stageName(const AutoSyncStage stage) {
   switch (stage) {
     case AutoSyncStage::Idle:

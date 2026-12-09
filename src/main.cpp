@@ -635,7 +635,10 @@ void enterDeepSleep(bool fromTimeout = false) {
       (fromTimeout &&
        SETTINGS.quickResumeSleepScreen == CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT);
 #if CUSTOM_DCNA_FEATURES
-  dcna::runSleepSyncWithStatus(renderer, gpio, bluetoothStopped, isQuickResumeSleep);
+  const bool preserveSleepFramebuffer =
+      isQuickResumeSleep || SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::TRANSPARENT_CUSTOM ||
+      SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::COVER_TRANSPARENT;
+  dcna::runSleepSyncWithStatus(renderer, gpio, bluetoothStopped, preserveSleepFramebuffer, isQuickResumeSleep);
   Frontlight.setOn(false);
 #endif
   // Every sleep mode leaves a complete retained frame on the e-ink panel. Keep

@@ -67,6 +67,9 @@ class AutoSyncOnOpen {
   static void suppressNextOpen(const std::string& path);
   static void clearSuppression();
 
+  // True while a background open-sync worker task is running or unwinding.
+  static bool isWorkerActive();
+
  private:
   void startWorker(int spineIndex, int pageNumber);
 
@@ -80,7 +83,8 @@ class AutoSyncOnOpen {
   bool pullConsumed = false;
   int initialSpineIndex = -1;
   int initialPageNumber = -1;
-  uint32_t toastStartMs = 0;
+  std::atomic<uint32_t> toastStartMs{0};
+  std::atomic<bool> toastTimerStarted{false};
   std::atomic<AutoSyncStage> displayStage{AutoSyncStage::Idle};
   mutable std::atomic<bool> indicatorDrawn{false};
   std::atomic<bool> toastActive{false};

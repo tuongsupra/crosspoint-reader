@@ -13,10 +13,12 @@ namespace dcna {
 bool joinWifiForSleepDcna(GfxRenderer& renderer, HalGPIO& gpio, bool showPopup);
 
 // Runs Sync on Sleep BEFORE the sleep cover is drawn, with live stage status
-// ("Đang kết nối Wi-Fi..." -> "Đã kết nối - Đang đồng bộ..." -> "Đang gửi tiến độ...")
+// ("Đang kết nối Wi-Fi..." -> "Đã kết nối - Đang đồng bộ..." -> "Đang tải tiến độ lên...")
 // and tap/key cancel (max 30 s). Skips the 404 bookmarks probe when Sync Clippings
-// is disabled. Restores the framebuffer when preserveFramebuffer is true (Quick Resume).
-void runSleepSyncWithStatus(GfxRenderer& renderer, HalGPIO& gpio, bool allowNetwork, bool preserveFramebuffer);
+// is disabled. Restores the framebuffer when preserveFramebuffer is true (Quick Resume
+// and transparent sleep modes), and repaints it when repaintRestoredFrame is true.
+void runSleepSyncWithStatus(GfxRenderer& renderer, HalGPIO& gpio, bool allowNetwork, bool preserveFramebuffer,
+                            bool repaintRestoredFrame);
 
 }  // namespace dcna
 

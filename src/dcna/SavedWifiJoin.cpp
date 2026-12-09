@@ -22,7 +22,7 @@ namespace {
 
 constexpr uint32_t POLL_STEP_MS = 50;
 constexpr uint32_t LAST_KNOWN_SLICE_MS = 4500;
-constexpr uint32_t MIN_SCAN_BUDGET_MS = 1500;
+constexpr uint32_t MIN_SCAN_BUDGET_MS = 2000;
 
 bool tryConnectNetwork(const WifiCredential& network, const uint32_t startedMs, const uint32_t totalBudgetMs,
                        const uint32_t maxSliceMs, const std::atomic<bool>& cancelFlag) {
@@ -35,7 +35,11 @@ bool tryConnectNetwork(const WifiCredential& network, const uint32_t startedMs, 
   if (cancelFlag.load(std::memory_order_acquire)) return false;
 
   const uint32_t attemptStart = static_cast<uint32_t>(millis());
-  WiFi.begin(network.ssid.c_str(), network.password.c_str());
+  if (network.password.empty()) {
+    WiFi.begin(network.ssid.c_str());
+  } else {
+    WiFi.begin(network.ssid.c_str(), network.password.c_str());
+  }
 
   while (!cancelFlag.load(std::memory_order_acquire)) {
     const wl_status_t st = WiFi.status();
@@ -55,11 +59,36 @@ bool tryConnectNetwork(const WifiCredential& network, const uint32_t startedMs, 
   return false;
 }
 
-std::vector<WifiCredential> scanSavedNetworks(const std::string& skipSsid, const std::string& preferredSsid) {
+std::vector<WifiCredential> scanSavedNetworks(const std::string& skipSsid, const std::string& preferredSsid,
+                                              const uint32_t startedMs, const uint32_t totalBudgetMs,
+                                              const std::atomic<bool>& cancelFlag) {
   std::vector<WifiCredential> picked;
-  std::vector<std::pair<int32_t, WifiCredential>> inRange;
+  if (cancelFlag.load(std::memory_order_acquire)) return picked;
 
-  const int16_t found = WiFi.scanNetworks();
+  WiFi.scanDelete();
+  // Async scan so cancelFlag and the 10s total budget can abort within 50 ms.
+  const int16_t startStatus = WiFi.scanNetworks(/*async=*/true);
+  if (startStatus != WIFI_SCAN_RUNNING && startStatus < 0) {
+    return picked;
+  }
+
+  int16_t found = startStatus;
+  while (found == WIFI_SCAN_RUNNING) {
+    if (cancelFlag.load(std::memory_order_acquire) ||
+        remainingBudgetMs(startedMs, static_cast<uint32_t>(millis()), totalBudgetMs) == 0) {
+      WiFi.scanDelete();
+      return picked;
+    }
+    vTaskDelay(pdMS_TO_TICKS(POLL_STEP_MS));
+    found = WiFi.scanComplete();
+  }
+
+  if (found <= 0 || cancelFlag.load(std::memory_order_acquire)) {
+    WiFi.scanDelete();
+    return picked;
+  }
+
+  std::vector<std::pair<int32_t, WifiCredential>> inRange;
   for (int16_t i = 0; i < found; i++) {
     auto cred = WIFI_STORE.findCredential(WiFi.SSID(i).c_str());
     if (!cred) continue;
@@ -106,8 +135,8 @@ bool joinSavedWifi(const uint32_t startedMs, const uint32_t totalBudgetMs, const
   }
   if (remainingBudgetMs(startedMs, static_cast<uint32_t>(millis()), totalBudgetMs) == 0) return false;
 
-  WiFi.mode(WIFI_STA);
   WiFi.persistent(false);
+  WiFi.mode(WIFI_STA);
   WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
   WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
 
@@ -128,7 +157,8 @@ bool joinSavedWifi(const uint32_t startedMs, const uint32_t totalBudgetMs, const
 
     if (!connected && !cancelFlag.load(std::memory_order_acquire) &&
         remainingBudgetMs(startedMs, static_cast<uint32_t>(millis()), totalBudgetMs) > MIN_SCAN_BUDGET_MS) {
-      const std::vector<WifiCredential> candidates = scanSavedNetworks(triedSsid, lastSsid);
+      const std::vector<WifiCredential> candidates =
+          scanSavedNetworks(triedSsid, lastSsid, startedMs, totalBudgetMs, cancelFlag);
       for (const WifiCredential& network : candidates) {
         const uint32_t rem = remainingBudgetMs(startedMs, static_cast<uint32_t>(millis()), totalBudgetMs);
         if (rem == 0 || cancelFlag.load(std::memory_order_acquire)) break;

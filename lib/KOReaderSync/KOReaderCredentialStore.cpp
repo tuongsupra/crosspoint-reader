@@ -88,7 +88,9 @@ bool KOReaderCredentialStore::fromJson(JsonVariantConst doc) {
   setSendMetadata(doc["sendMetadata"] | false);
   setSyncClippings(doc["syncClippings"] | false);
 #if CUSTOM_DCNA_FEATURES
-  setSyncOnSleep(doc["syncOnSleep"] | true);
+  const JsonVariantConst syncOnSleepValue = doc["syncOnSleep"];
+  setSyncOnSleep(syncOnSleepValue | true);
+  if (syncOnSleepValue.isNull()) needsResave = true;
 #else
   setSyncOnSleep(doc["syncOnSleep"] | false);
 #endif

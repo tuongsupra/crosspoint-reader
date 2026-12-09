@@ -797,10 +797,8 @@ void EpubReaderActivity::loop() {
   if (pageRendered.load(std::memory_order_acquire) &&
       dcnaAutoSync.tick(
           epub, renderer, overlay != Overlay::None,
-          [](void* ctx) { return static_cast<EpubReaderActivity*>(ctx)->getCurrentPosition(); },
-          [](void* ctx, const ProgressChangeResult& jump) {
-            static_cast<EpubReaderActivity*>(ctx)->applyProgressChange(jump);
-          },
+          [](void* c) { return static_cast<EpubReaderActivity*>(c)->getCurrentPosition(); },
+          [](void* c, const ProgressChangeResult& j) { static_cast<EpubReaderActivity*>(c)->applyProgressChange(j); },
           this)) {
     requestUpdate();
   }
@@ -2099,9 +2097,6 @@ void EpubReaderActivity::renderBook() {
     LOG_DBG("ERS", "Rendered page in %dms", millis() - start);
     lastRenderCompleteMs = millis();
     markPageRendered();
-#if CUSTOM_DCNA_FEATURES
-    dcnaAutoSync.noteFirstPageRendered();
-#endif
   }
 
   const int estimatedTotalPages = section->estimatedTotalPages();
@@ -2142,9 +2137,7 @@ void EpubReaderActivity::renderBook() {
     GUI.drawPopup(renderer, I18N.get(clippingMessage));
   }
 #if CUSTOM_DCNA_FEATURES
-  if (dcnaAutoSync.showingToast()) {
-    GUI.drawPopup(renderer, tr(STR_DCNA_SYNCED_FROM_SERVER));
-  }
+  dcnaAutoSync.onPageRendered(renderer);
 #endif
 
   pageBufferStale = false;  // the page is back in the framebuffer
@@ -2710,9 +2703,7 @@ void EpubReaderActivity::renderStatusBar() const {
   }
 
 #if CUSTOM_DCNA_FEATURES
-  if (dcnaAutoSync.showStatusIndicator() && sb.textLaneVisible(true)) {
-    title = title.empty() ? "*" : ("* " + title);
-  }
+  dcnaAutoSync.decorateStatusTitle(title, sb.textLaneVisible(true));
 #endif
   GUI.drawStatusBar(renderer, bookProgress, currentPage, pageCount, title, 0, textYOffset, true, currentPageBookmarked,
                     section ? section->isBuilding() : false);

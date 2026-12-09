@@ -43,6 +43,14 @@ AutoSyncAction decide(ProgressComparison comparison, bool userMovedSinceOpen);
 // Remaining milliseconds in a bounded budget, handling 32-bit millis() wrap-around.
 uint32_t remainingBudgetMs(uint32_t startedMs, uint32_t nowMs, uint32_t totalBudgetMs);
 
+// Resolves Sync on Sleep from saved JSON state: preserves explicit saved value
+// (including false) and applies the build default only when the key is absent.
+bool resolveSyncOnSleep(bool hasSavedKey, bool savedValue, bool dcnaBuild);
+
+// Resolves dcnaAutoSyncOpen from saved JSON state: defaults to 1 when absent,
+// preserves 0/1, clamps out-of-range values to 1.
+uint8_t resolveAutoSyncOpen(bool hasSavedKey, uint8_t savedValue);
+
 const char* startReasonName(AutoSyncStart reason);
 const char* actionName(AutoSyncAction action);
 

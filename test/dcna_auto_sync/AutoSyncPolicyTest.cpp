@@ -134,4 +134,18 @@ TEST(AutoSyncPolicy, RemainingBudgetHandlesNormalExpiredAndWrapAround) {
   EXPECT_EQ(dcna::remainingBudgetMs(0xFFFFFF00u, 0x00003000u, 10000u), 0u);
 }
 
+TEST(AutoSyncPolicy, SyncOnSleepDefaultAndMigrationPreservesExplicitFalse) {
+  EXPECT_TRUE(dcna::resolveSyncOnSleep(/*hasSavedKey=*/false, false, /*dcnaBuild=*/true));
+  EXPECT_FALSE(dcna::resolveSyncOnSleep(/*hasSavedKey=*/false, false, /*dcnaBuild=*/false));
+  EXPECT_FALSE(dcna::resolveSyncOnSleep(/*hasSavedKey=*/true, false, /*dcnaBuild=*/true));
+  EXPECT_TRUE(dcna::resolveSyncOnSleep(/*hasSavedKey=*/true, true, /*dcnaBuild=*/false));
+}
+
+TEST(AutoSyncPolicy, AutoSyncOpenDefaultAndClamping) {
+  EXPECT_EQ(dcna::resolveAutoSyncOpen(/*hasSavedKey=*/false, 0), 1u);
+  EXPECT_EQ(dcna::resolveAutoSyncOpen(/*hasSavedKey=*/true, 0), 0u);
+  EXPECT_EQ(dcna::resolveAutoSyncOpen(/*hasSavedKey=*/true, 1), 1u);
+  EXPECT_EQ(dcna::resolveAutoSyncOpen(/*hasSavedKey=*/true, 7), 1u);
+}
+
 }  // namespace

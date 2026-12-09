@@ -32,6 +32,15 @@ uint32_t remainingBudgetMs(const uint32_t startedMs, const uint32_t nowMs, const
   return totalBudgetMs - elapsed;
 }
 
+bool resolveSyncOnSleep(const bool hasSavedKey, const bool savedValue, const bool dcnaBuild) {
+  return hasSavedKey ? savedValue : dcnaBuild;
+}
+
+uint8_t resolveAutoSyncOpen(const bool hasSavedKey, const uint8_t savedValue) {
+  if (!hasSavedKey) return 1;
+  return savedValue < 2 ? savedValue : 1;
+}
+
 const char* startReasonName(const AutoSyncStart reason) {
   switch (reason) {
     case AutoSyncStart::Run:

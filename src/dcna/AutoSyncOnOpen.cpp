@@ -7,6 +7,7 @@
 #include <GfxRenderer.h>
 #include <HalMemory.h>
 #include <HalPowerManager.h>
+#include <I18n.h>
 #include <KOReaderCredentialStore.h>
 #include <Logging.h>
 #include <ProgressComparison.h>
@@ -25,6 +26,7 @@
 #include "WifiCredentialStore.h"
 #include "activities/ActivityResult.h"
 #include "activities/RenderLock.h"
+#include "components/UITheme.h"
 #include "network/WifiPowerSaveGuard.h"
 #include "sync/SyncEngine.h"
 
@@ -37,7 +39,7 @@ namespace {
 constexpr uint32_t WORKER_STACK_BYTES = 12288;
 constexpr uint32_t TOAST_DURATION_MS = 3000;
 constexpr uint32_t CMD_WAIT_CAP_MS = 2000;
-constexpr uint32_t HTTP_REQUEST_TIMEOUT_CAP_MS = 6000;
+constexpr uint32_t HTTP_REQUEST_TIMEOUT_CAP_MS = 4000;
 
 enum class JobState : uint8_t {
   Idle,
@@ -89,8 +91,12 @@ struct AutoSyncJob {
   std::string bookPath;
   uint32_t startedMs = 0;
   std::atomic<bool> cancelRequested{false};
+  // Set if cancelAndWait() had to detach before the worker exited, so a late
+  // unwinding worker never tears down Wi-Fi owned by a subsequent activity/sleep.
+  std::atomic<bool> skipWifiTeardown{false};
+  std::atomic<bool> pullReady{false};
   std::atomic<JobState> state{JobState::Idle};
-  WorkerCommand command = WorkerCommand::Finish;
+  std::atomic<WorkerCommand> command{WorkerCommand::Finish};
   syncEngine::Pull pullResult;
   KOReaderProgress uploadPayload;
   SemaphoreHandle_t cmdSem = nullptr;
@@ -119,19 +125,27 @@ KOReaderSyncClient::RequestBudget makeBudget(AutoSyncJob& job) {
   return KOReaderSyncClient::RequestBudget{capped > 0 ? capped : 1u, &shouldAbortRequest, &job};
 }
 
+void teardownWifiIfOwned(const AutoSyncJob& job) {
+  if (job.skipWifiTeardown.load(std::memory_order_acquire)) {
+    LOG_INF("AUTOSYNC", "Skipping Wi-Fi teardown after detach");
+    return;
+  }
+  stopWifiCleanly();
+  logHeap("after_wifi_off");
+}
+
 void runWorker(AutoSyncJob& job) {
   logHeap("before_wifi");
 
   const bool wifiConnected = joinSavedWifi(job.startedMs, AUTO_SYNC_TOTAL_TIMEOUT_MS, job.cancelRequested);
   if (!wifiConnected) {
     LOG_INF("AUTOSYNC", "Skipped network exchange: Wi-Fi unavailable or cancelled");
-    stopWifiCleanly();
-    logHeap("after_wifi_off");
+    teardownWifiIfOwned(job);
     return;
   }
 
   {
-    // Destroyed before stopWifiCleanly() below; esp_wifi_set_ps fails on a stopped radio.
+    // Destroyed before teardownWifiIfOwned() below; esp_wifi_set_ps fails on a stopped radio.
     WifiPowerSaveGuard psGuard;
     logHeap("before_tls");
 
@@ -146,12 +160,13 @@ void runWorker(AutoSyncJob& job) {
         LOG_INF("AUTOSYNC", "Pull ended without actionable result (err=%d http=%d)",
                 static_cast<int>(job.pullResult.result), KOReaderSyncClient::lastHttpCode);
       } else if (!job.cancelRequested.load(std::memory_order_acquire)) {
+        job.pullReady.store(true, std::memory_order_release);
         job.state.store(JobState::PullReady, std::memory_order_release);
         const uint32_t rem =
             remainingBudgetMs(job.startedMs, static_cast<uint32_t>(millis()), AUTO_SYNC_TOTAL_TIMEOUT_MS);
         const uint32_t waitMs = std::min<uint32_t>(rem, CMD_WAIT_CAP_MS);
         if (waitMs > 0 && xSemaphoreTake(job.cmdSem, pdMS_TO_TICKS(waitMs)) == pdTRUE) {
-          if (job.command == WorkerCommand::Push && !shouldAbortRequest(&job)) {
+          if (job.command.load(std::memory_order_acquire) == WorkerCommand::Push && !shouldAbortRequest(&job)) {
             const KOReaderSyncClient::Error pushErr = syncEngine::push(job.uploadPayload, makeBudget(job));
             LOG_INF("AUTOSYNC", "Background push result=%d http=%d", static_cast<int>(pushErr),
                     KOReaderSyncClient::lastHttpCode);
@@ -161,8 +176,7 @@ void runWorker(AutoSyncJob& job) {
     }
   }
 
-  stopWifiCleanly();
-  logHeap("after_wifi_off");
+  teardownWifiIfOwned(job);
 }
 
 void workerTaskEntry(void* param) {
@@ -202,7 +216,9 @@ void AutoSyncOnOpen::prepare(const std::string& path) {
   armed = false;
   userMovedSinceOpen = false;
   resultApplied = false;
+  pullConsumed = false;
   indicatorActive.store(false, std::memory_order_release);
+  indicatorDrawn.store(false, std::memory_order_release);
   toastActive.store(false, std::memory_order_release);
 
   const bool suppressed = !gSuppressedPath.empty() && gSuppressedPath == path;
@@ -210,21 +226,36 @@ void AutoSyncOnOpen::prepare(const std::string& path) {
 
   const bool settingEnabled = SETTINGS.dcnaAutoSyncOpen != 0;
   const bool hasCredentials = KOREADER_STORE.hasCredentials();
+  const bool alreadyDone = attempted || suppressed;
+  attempted = true;
 
-  // Only read wifi.json when setting and credentials allow auto-sync; keeps
-  // disabled opens at zero extra SD I/O.
-  bool hasSavedWifi = false;
-  if (settingEnabled && hasCredentials) {
-    if (WIFI_STORE.getCredentialCount() == 0) {
-      WIFI_STORE.loadFromFile();
-    }
-    hasSavedWifi = WIFI_STORE.getCredentialCount() > 0;
+  // Fast-path skip before any SD or battery I/O when disabled, unconfigured, or already done.
+  if (!settingEnabled || !hasCredentials || alreadyDone) {
+    AutoSyncInputs fast;
+    fast.settingEnabled = settingEnabled;
+    fast.hasCredentials = hasCredentials;
+    fast.hasSavedWifi = true;
+    fast.alreadySyncedThisOpen = alreadyDone;
+    LOG_INF("AUTOSYNC", "Skip on open: reason=%s", startReasonName(shouldStart(fast)));
+    return;
   }
 
+  if (gWorkerActive.load(std::memory_order_acquire)) {
+    LOG_INF("AUTOSYNC", "Skip on open: previous sync worker still unwinding");
+    return;
+  }
+
+  if (WIFI_STORE.getCredentialCount() == 0) {
+    WIFI_STORE.loadFromFile();
+  }
+  const bool hasSavedWifi = WIFI_STORE.getCredentialCount() > 0;
+
   int batteryPercent = -1;
-  uint16_t rawBattery = 0;
-  if (powerManager.readBatteryPercentage(rawBattery)) {
-    batteryPercent = static_cast<int>(rawBattery);
+  if (hasSavedWifi) {
+    uint16_t rawBattery = 0;
+    if (powerManager.readBatteryPercentage(rawBattery)) {
+      batteryPercent = static_cast<int>(rawBattery);
+    }
   }
 
   AutoSyncInputs inputs;
@@ -232,9 +263,8 @@ void AutoSyncOnOpen::prepare(const std::string& path) {
   inputs.hasCredentials = hasCredentials;
   inputs.hasSavedWifi = hasSavedWifi;
   inputs.batteryPercent = batteryPercent;
-  inputs.alreadySyncedThisOpen = attempted || suppressed;
+  inputs.alreadySyncedThisOpen = false;
 
-  attempted = true;
   const AutoSyncStart decision = shouldStart(inputs);
   if (decision != AutoSyncStart::Run) {
     LOG_INF("AUTOSYNC", "Skip on open: reason=%s battery=%d", startReasonName(decision), batteryPercent);
@@ -246,12 +276,22 @@ void AutoSyncOnOpen::prepare(const std::string& path) {
   LOG_INF("AUTOSYNC", "Armed background sync (battery=%d%%)", batteryPercent);
 }
 
-void AutoSyncOnOpen::noteFirstPageRendered() {
-  if (firstPaintLogged) return;
-  firstPaintLogged = true;
-  const uint32_t elapsed = static_cast<uint32_t>(millis()) - openStartMs;
-  LOG_INF("AUTOSYNC", "Open to first paint: %lu ms (setting=%u armed=%u)", static_cast<unsigned long>(elapsed),
-          static_cast<unsigned>(SETTINGS.dcnaAutoSyncOpen), armed ? 1u : 0u);
+void AutoSyncOnOpen::onPageRendered(GfxRenderer& renderer) {
+  if (!firstPaintLogged) {
+    firstPaintLogged = true;
+    const uint32_t elapsed = static_cast<uint32_t>(millis()) - openStartMs;
+    LOG_INF("AUTOSYNC", "Open to first paint: %lu ms (setting=%u armed=%u)", static_cast<unsigned long>(elapsed),
+            static_cast<unsigned>(SETTINGS.dcnaAutoSyncOpen), armed ? 1u : 0u);
+  }
+  if (toastActive.load(std::memory_order_acquire)) {
+    GUI.drawPopup(renderer, tr(STR_DCNA_SYNCED_FROM_SERVER));
+  }
+}
+
+void AutoSyncOnOpen::decorateStatusTitle(std::string& title, const bool textLaneVisible) const {
+  if (!textLaneVisible || !indicatorActive.load(std::memory_order_acquire)) return;
+  indicatorDrawn.store(true, std::memory_order_release);
+  title = title.empty() ? "*" : ("* " + title);
 }
 
 void AutoSyncOnOpen::startWorker(const int spineIndex, const int pageNumber) {
@@ -318,7 +358,7 @@ bool AutoSyncOnOpen::tick(const std::shared_ptr<Epub>& epub, GfxRenderer& render
     const CrossPointPosition startPos = getPosition ? getPosition(ctx) : CrossPointPosition{};
     lock.unlock();
     startWorker(startPos.spineIndex, startPos.pageNumber);
-    if (!job && !indicatorActive.load(std::memory_order_acquire)) {
+    if (!job && indicatorDrawn.exchange(false, std::memory_order_acq_rel)) {
       needsRepaint = true;
     }
     return needsRepaint;
@@ -326,109 +366,107 @@ bool AutoSyncOnOpen::tick(const std::shared_ptr<Epub>& epub, GfxRenderer& render
 
   if (!job) return needsRepaint;
 
-  const JobState st = job->state.load(std::memory_order_acquire);
-  switch (st) {
-    case JobState::Idle:
-    case JobState::RunningPull:
-    case JobState::RunningPush:
-    case JobState::Finishing:
-      return needsRepaint;
+  // Evaluate pullResult even if the worker already timed out on cmdSem and closed Wi-Fi
+  // (e.g. while an overlay was open): JumpToRemote does not need Wi-Fi anymore.
+  if (job->pullReady.load(std::memory_order_acquire) && !pullConsumed && !overlayOpen && epub && getPosition) {
+    RenderLock lock(RenderLock::Mode::Try);
+    if (!lock.ownsLock()) return needsRepaint;
 
-    case JobState::PullReady: {
-      if (overlayOpen || !epub || !getPosition) return needsRepaint;
-      RenderLock lock(RenderLock::Mode::Try);
-      if (!lock.ownsLock()) return needsRepaint;
+    const CrossPointPosition currentPosition = getPosition(ctx);
+    // Release RenderLock before XHTML/Expat progress mapping: on the loop task the
+    // render task is idle until loop() calls requestUpdate().
+    lock.unlock();
 
-      const CrossPointPosition currentPosition = getPosition(ctx);
-      if (currentPosition.spineIndex != initialSpineIndex || currentPosition.pageNumber != initialPageNumber) {
-        userMovedSinceOpen = true;
-      }
+    if (currentPosition.spineIndex != initialSpineIndex || currentPosition.pageNumber != initialPageNumber) {
+      userMovedSinceOpen = true;
+    }
+    pullConsumed = true;
 
-      const syncEngine::Pull& pull = job->pullResult;
-      const float intra = (currentPosition.totalPages > 1) ? static_cast<float>(currentPosition.pageNumber) /
-                                                                 static_cast<float>(currentPosition.totalPages - 1)
-                                                           : 0.0f;
-      const float localPct = epub->calculateProgress(currentPosition.spineIndex, intra);
+    const syncEngine::Pull& pull = job->pullResult;
+    const float intra = (currentPosition.totalPages > 1) ? static_cast<float>(currentPosition.pageNumber) /
+                                                               static_cast<float>(currentPosition.totalPages - 1)
+                                                         : 0.0f;
+    const float localPct = epub->calculateProgress(currentPosition.spineIndex, intra);
 
-      ProgressComparison comparison = ProgressComparison::Unknown;
-      CrossPointPosition remotePos{};
-      float remotePct = 0.0f;
+    ProgressComparison comparison = ProgressComparison::Unknown;
+    CrossPointPosition remotePos{};
+    float remotePct = 0.0f;
 
-      if (pull.result == KOReaderSyncClient::NOT_FOUND) {
-        comparison = ProgressComparison::LocalAhead;
-      } else {
-        const KOReaderProgress* chosen = &pull.remote;
-        remotePos = mapRemoteProgress(epub, renderer, pull.remote, currentPosition);
-        if (pull.alternate.has_value()) {
-          const CrossPointPosition altPos = mapRemoteProgress(epub, renderer, *pull.alternate, currentPosition);
-          if (selectRemoteRecord(remotePos, pull.remote.percentage, altPos, pull.alternate->percentage) ==
-              RemoteRecordChoice::Alternate) {
-            chosen = &(*pull.alternate);
-            remotePos = altPos;
-          }
-        }
-        remotePct = chosen->percentage;
-        comparison = compareProgress(currentPosition, localPct, remotePos, remotePct);
-      }
-
-      const AutoSyncAction action = decide(comparison, userMovedSinceOpen);
-      LOG_INF("AUTOSYNC", "Compare=%d action=%s moved=%d local=%d/%d(%.2f%%) remote=%d/%d(%.2f%%)",
-              static_cast<int>(comparison), actionName(action), userMovedSinceOpen ? 1 : 0, currentPosition.spineIndex,
-              currentPosition.pageNumber, static_cast<double>(localPct * 100.0f), remotePos.spineIndex,
-              remotePos.pageNumber, static_cast<double>(remotePct * 100.0f));
-
-      JobState expected = JobState::PullReady;
-      switch (action) {
-        case AutoSyncAction::JumpToRemote: {
-          job->command = WorkerCommand::Finish;
-          job->state.compare_exchange_strong(expected, JobState::Finishing, std::memory_order_acq_rel);
-          xSemaphoreGive(job->cmdSem);
-
-          ProgressChangeResult jump;
-          jump.spineIndex = remotePos.spineIndex;
-          jump.page = remotePos.pageNumber;
-          jump.totalPages = remotePos.totalPages;
-          jump.hasSavedProgress = false;
-          jump.hasVisibleTextOffset = remotePos.hasVisibleTextOffset;
-          jump.visibleTextOffset = remotePos.visibleTextOffset;
-
-          indicatorActive.store(false, std::memory_order_release);
-          toastStartMs = static_cast<uint32_t>(millis());
-          toastActive.store(true, std::memory_order_release);
-          resultApplied = true;
-
-          // applyProgressChange takes its own RenderLock.
-          lock.unlock();
-          if (applyJump) applyJump(ctx, jump);
-          return false;
-        }
-        case AutoSyncAction::PushLocal: {
-          const SavedProgressPosition saved = ProgressMapper::toSavedProgress(epub, currentPosition);
-          job->uploadPayload =
-              syncEngine::localProgress(pull.documentHash, bookPath, epub.get(), currentPosition, saved);
-          job->command = WorkerCommand::Push;
-          if (job->state.compare_exchange_strong(expected, JobState::RunningPush, std::memory_order_acq_rel)) {
-            xSemaphoreGive(job->cmdSem);
-          }
-          return needsRepaint;
-        }
-        case AutoSyncAction::None: {
-          job->command = WorkerCommand::Finish;
-          if (job->state.compare_exchange_strong(expected, JobState::Finishing, std::memory_order_acq_rel)) {
-            xSemaphoreGive(job->cmdSem);
-          }
-          return needsRepaint;
+    if (pull.result == KOReaderSyncClient::NOT_FOUND) {
+      comparison = ProgressComparison::LocalAhead;
+    } else {
+      const KOReaderProgress* chosen = &pull.remote;
+      remotePos = mapRemoteProgress(epub, renderer, pull.remote, currentPosition);
+      if (pull.alternate.has_value()) {
+        const CrossPointPosition altPos = mapRemoteProgress(epub, renderer, *pull.alternate, currentPosition);
+        if (selectRemoteRecord(remotePos, pull.remote.percentage, altPos, pull.alternate->percentage) ==
+            RemoteRecordChoice::Alternate) {
+          chosen = &(*pull.alternate);
+          remotePos = altPos;
         }
       }
-      return needsRepaint;
+      remotePct = chosen->percentage;
+      comparison = compareProgress(currentPosition, localPct, remotePos, remotePct);
     }
 
-    case JobState::Finished: {
-      job.reset();
-      if (indicatorActive.exchange(false, std::memory_order_acq_rel) && !resultApplied) {
-        needsRepaint = true;
+    const AutoSyncAction action = decide(comparison, userMovedSinceOpen);
+    LOG_INF("AUTOSYNC", "Compare=%d action=%s moved=%d local=%d/%d(%.2f%%) remote=%d/%d(%.2f%%)",
+            static_cast<int>(comparison), actionName(action), userMovedSinceOpen ? 1 : 0, currentPosition.spineIndex,
+            currentPosition.pageNumber, static_cast<double>(localPct * 100.0f), remotePos.spineIndex,
+            remotePos.pageNumber, static_cast<double>(remotePct * 100.0f));
+
+    JobState expected = JobState::PullReady;
+    switch (action) {
+      case AutoSyncAction::JumpToRemote: {
+        job->command.store(WorkerCommand::Finish, std::memory_order_release);
+        if (job->state.compare_exchange_strong(expected, JobState::Finishing, std::memory_order_acq_rel)) {
+          xSemaphoreGive(job->cmdSem);
+        }
+
+        ProgressChangeResult jump;
+        jump.spineIndex = remotePos.spineIndex;
+        jump.page = remotePos.pageNumber;
+        jump.totalPages = remotePos.totalPages;
+        jump.hasSavedProgress = false;
+        jump.hasVisibleTextOffset = remotePos.hasVisibleTextOffset;
+        jump.visibleTextOffset = remotePos.visibleTextOffset;
+
+        indicatorActive.store(false, std::memory_order_release);
+        indicatorDrawn.store(false, std::memory_order_release);
+        toastStartMs = static_cast<uint32_t>(millis());
+        toastActive.store(true, std::memory_order_release);
+        resultApplied = true;
+
+        if (applyJump) applyJump(ctx, jump);
+        return false;
       }
-      return needsRepaint;
+      case AutoSyncAction::PushLocal: {
+        const SavedProgressPosition saved = ProgressMapper::toSavedProgress(epub, currentPosition);
+        job->uploadPayload = syncEngine::localProgress(pull.documentHash, bookPath, epub.get(), currentPosition, saved);
+        job->command.store(WorkerCommand::Push, std::memory_order_release);
+        if (job->state.compare_exchange_strong(expected, JobState::RunningPush, std::memory_order_acq_rel)) {
+          xSemaphoreGive(job->cmdSem);
+        } else {
+          LOG_INF("AUTOSYNC", "Worker closed Wi-Fi before PushLocal; deferred to Sync on Sleep");
+        }
+        break;
+      }
+      case AutoSyncAction::None: {
+        job->command.store(WorkerCommand::Finish, std::memory_order_release);
+        if (job->state.compare_exchange_strong(expected, JobState::Finishing, std::memory_order_acq_rel)) {
+          xSemaphoreGive(job->cmdSem);
+        }
+        break;
+      }
+    }
+  }
+
+  const JobState st = job->state.load(std::memory_order_acquire);
+  if (st == JobState::Finished && (!job->pullReady.load(std::memory_order_acquire) || pullConsumed)) {
+    job.reset();
+    indicatorActive.store(false, std::memory_order_release);
+    if (indicatorDrawn.exchange(false, std::memory_order_acq_rel) && !resultApplied && !userMovedSinceOpen) {
+      needsRepaint = true;
     }
   }
 
@@ -443,16 +481,17 @@ void AutoSyncOnOpen::onUserMoved() {
 void AutoSyncOnOpen::cancelAndWait(const uint32_t maxWaitMs) {
   armed = false;
   indicatorActive.store(false, std::memory_order_release);
+  indicatorDrawn.store(false, std::memory_order_release);
   toastActive.store(false, std::memory_order_release);
 
   if (!job) return;
 
   job->cancelRequested.store(true, std::memory_order_release);
-  job->command = WorkerCommand::Finish;
   xSemaphoreGive(job->cmdSem);
 
   if (job->state.load(std::memory_order_acquire) != JobState::Finished) {
     if (xSemaphoreTake(job->doneSem, pdMS_TO_TICKS(maxWaitMs)) != pdTRUE) {
+      job->skipWifiTeardown.store(true, std::memory_order_release);
       LOG_INF("AUTOSYNC", "Worker still unwinding after %lu ms; detaching safely",
               static_cast<unsigned long>(maxWaitMs));
     }

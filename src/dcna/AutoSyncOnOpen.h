@@ -36,8 +36,13 @@ class AutoSyncOnOpen {
   // task. Call from EpubReaderActivity::loadBook().
   void prepare(const std::string& path);
 
-  // Logs open-to-first-paint duration once. Call from EpubReaderActivity::renderBook().
-  void noteFirstPageRendered();
+  // Logs open-to-first-paint duration once and draws the 3s sync toast if active.
+  // Call from EpubReaderActivity::renderBook() under RenderLock.
+  void onPageRendered(GfxRenderer& renderer);
+
+  // Prepends "*" to the status bar title while syncing, if the text lane is visible.
+  // Call from EpubReaderActivity::renderStatusBar() under RenderLock.
+  void decorateStatusTitle(std::string& title, bool textLaneVisible) const;
 
   // Drives worker start (after first paint), PullReady evaluation, and toast
   // timeout on the main loop task. Returns true when the reader should repaint.
@@ -50,10 +55,6 @@ class AutoSyncOnOpen {
   // Cooperatively cancels any in-flight worker and waits up to maxWaitMs.
   // Safe to call from both prepareForSleep() and onExit().
   void cancelAndWait(uint32_t maxWaitMs = 2000);
-
-  // Thread-safe indicators read by EpubReaderActivity::renderStatusBar()/renderBook().
-  bool showStatusIndicator() const { return indicatorActive.load(std::memory_order_acquire); }
-  bool showingToast() const { return toastActive.load(std::memory_order_acquire); }
 
   // One-shot suppression when returning to the same book from manual KOReaderSyncActivity.
   static void suppressNextOpen(const std::string& path);
@@ -69,10 +70,12 @@ class AutoSyncOnOpen {
   bool armed = false;
   bool userMovedSinceOpen = false;
   bool resultApplied = false;
+  bool pullConsumed = false;
   int initialSpineIndex = -1;
   int initialPageNumber = -1;
   uint32_t toastStartMs = 0;
   std::atomic<bool> indicatorActive{false};
+  mutable std::atomic<bool> indicatorDrawn{false};
   std::atomic<bool> toastActive{false};
   std::shared_ptr<AutoSyncJob> job;
 };

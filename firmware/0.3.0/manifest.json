@@ -1,0 +1,47 @@
+{
+  "version": "0.3.0",
+  "chip": "ESP32-S31",
+  "chipId": 32,
+  "flashSize": 16777216,
+  "builtAt": "2026-12-09T14:08:30Z",
+  "full": [
+    {
+      "file": "bootloader.bin",
+      "offset": 8192,
+      "size": 19472,
+      "sha256": "d8ae7e2c29383e93f4abaccd3e3b441634d1cd24e3a442e03a713d6d87f66178"
+    },
+    {
+      "file": "partitions.bin",
+      "offset": 32768,
+      "size": 3072,
+      "sha256": "bd0f7954aca2ef7d925ee21aaa1f3dc8822d1d6ce5cbbd26a135e5886bfff6ce"
+    },
+    {
+      "file": "boot_app0.bin",
+      "offset": 57344,
+      "size": 8192,
+      "sha256": "f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0"
+    },
+    {
+      "file": "firmware.bin",
+      "offset": 65536,
+      "size": 6360768,
+      "sha256": "f4e9c3927bd1fbed22273c37ce28f64a14d61ffe6c227b5865e2264f3585ca80"
+    }
+  ],
+  "update": [
+    {
+      "file": "boot_app0.bin",
+      "offset": 57344,
+      "size": 8192,
+      "sha256": "f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0"
+    },
+    {
+      "file": "firmware.bin",
+      "offset": 65536,
+      "size": 6360768,
+      "sha256": "f4e9c3927bd1fbed22273c37ce28f64a14d61ffe6c227b5865e2264f3585ca80"
+    }
+  ]
+}

@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.3.0",
+      "tag": "dcna-v0.3.0",
+      "builtAt": "2026-12-09T14:08:30Z",
+      "notes": "- Tự đồng bộ tiến độ đọc khi mở sách và khi máy thức dậy (chỉ tiến tới, không tự lùi trang).\n- Mặc định bật **Đồng bộ khi vào chế độ ngủ** (giữ nguyên nếu bạn đã tắt trước đó).\n- Nạp từ bản 0.2.0: dùng **Cập nhật** trên trang nạp web (giữ nguyên Wi-Fi và cài đặt).",
+      "manifest": "firmware/0.3.0/manifest.json"
+    },
+    {
       "version": "0.2.0",
       "tag": "dcna-v0.2.0",
       "builtAt": "2026-12-09T12:44:08Z",

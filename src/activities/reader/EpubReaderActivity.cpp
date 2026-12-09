@@ -866,6 +866,13 @@ void EpubReaderActivity::loop() {
     pendingReadFolderMove = false;
   }
 
+#if CUSTOM_DCNA_FEATURES
+  if (overlay == Overlay::None && dcnaAutoSync.handleCancelInput(renderer, mappedInput)) {
+    requestUpdate();
+    return;
+  }
+#endif
+
   const auto touch =
       ReaderUtils::detectTouchPageTurn(renderer, mappedInput, ReaderUtils::isRtlBookLanguage(epub->getLanguage()));
 

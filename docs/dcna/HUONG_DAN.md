@@ -38,7 +38,7 @@ Trên trang nạp, chọn bản mới nhất → **Cập nhật**. Cài đặt v
    - *Kết quả mong đợi:* cấu hình đồng bộ lưu ổn định sau khi khởi động lại máy.
 5. Sách tải về nằm ở thư mục `/Readest/`. Muốn đồng bộ đoạn đánh dấu 2 chiều thì bật **Đồng bộ đoạn đánh dấu = BẬT**.
 6. Đồng bộ thủ công: khi đang đọc, mở **Menu đọc → Đồng bộ tiến độ**.
-7. Tự đồng bộ (từ bản 0.3.0): khi mở sách hoặc khi máy thức dậy đang mở sách, máy hiện trang lưu trên máy ngay rồi tự kiểm tra tiến độ trên Readest ở chế độ nền (hiện ký hiệu `*` nhỏ trên thanh trạng thái trong lúc kiểm tra, tối đa 10 giây).
+7. Tự đồng bộ (từ bản 0.3.0, cải tiến ở 0.3.1): khi mở sách hoặc khi máy thức dậy đang mở sách, máy hiện trang lưu trên máy ngay rồi tự kiểm tra tiến độ trên Readest ở chế độ nền (thanh trạng thái hiện từng bước **Đang kết nối Wi-Fi...** → **Đã kết nối - Đang đồng bộ...** kèm nút **[Hủy]**, tối đa 30 giây; chạm thanh trạng thái ở đáy màn hình để hủy ngay). Khi bấm nút nguồn vào chế độ ngủ, máy hiện hộp trạng thái đồng bộ kèm gợi ý **Chạm hoặc bấm phím để hủy** rồi mới vẽ ảnh bìa ngủ và ngủ sâu ngay.
    - *Kết quả mong đợi:* nếu Readest đang ở trang xa hơn (và bạn chưa lật trang), máy tự chuyển tới trang đó và hiện thông báo **"Đã đồng bộ từ Readest"** trong 3 giây. Máy chỉ tiến tới, không tự lùi trang; nếu máy đọc xa hơn, máy tự gửi tiến độ mới lên Readest. Khi pin dưới 15%, chưa đăng nhập Readest, chưa lưu mạng Wi-Fi hoặc mất mạng, máy bỏ qua im lặng và tắt Wi-Fi ngay khi xong.
 
 ## 4. Cài đặt trang đọc (từ bản 0.2.0)

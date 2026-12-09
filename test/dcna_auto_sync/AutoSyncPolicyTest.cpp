@@ -148,4 +148,16 @@ TEST(AutoSyncPolicy, AutoSyncOpenDefaultAndClamping) {
   EXPECT_EQ(dcna::resolveAutoSyncOpen(/*hasSavedKey=*/true, 7), 1u);
 }
 
+TEST(AutoSyncPolicy, TimeoutIsThirtySeconds) { EXPECT_EQ(dcna::AUTO_SYNC_TOTAL_TIMEOUT_MS, 30000u); }
+
+TEST(AutoSyncPolicy, StatusBarCancelTapMatchesBottomStripOnly) {
+  EXPECT_FALSE(dcna::isStatusBarCancelTap(0, 1216, 64));
+  EXPECT_FALSE(dcna::isStatusBarCancelTap(1151, 1216, 64));
+  EXPECT_TRUE(dcna::isStatusBarCancelTap(1152, 1216, 64));
+  EXPECT_TRUE(dcna::isStatusBarCancelTap(1215, 1216, 64));
+  EXPECT_FALSE(dcna::isStatusBarCancelTap(1216, 1216, 64));
+  EXPECT_FALSE(dcna::isStatusBarCancelTap(-1, 1216, 64));
+  EXPECT_FALSE(dcna::isStatusBarCancelTap(100, 0, 64));
+}
+
 }  // namespace

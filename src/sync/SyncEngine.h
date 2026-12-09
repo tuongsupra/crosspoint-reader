@@ -70,5 +70,9 @@ bool prepareSleepSync();
 // for a manual sync. The caller has WiFi up; C3 callers also hold a
 // FrameBufferLoan with rendering locked, as for pull().
 void syncOnSleep();
+#if CUSTOM_DCNA_FEATURES
+void syncOnSleepBudgeted(const KOReaderSyncClient::RequestBudget& budget, bool includeExtensions,
+                         void (*onPushing)(void* ctx) = nullptr, void* ctx = nullptr);
+#endif
 
 }  // namespace syncEngine

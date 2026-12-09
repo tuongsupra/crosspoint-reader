@@ -125,3 +125,34 @@ void syncEngine::syncOnSleep() {
   const KOReaderSyncClient::Error result = push(progress);
   LOG_INF("SYNC", "Sync on sleep: progress upload result=%d", result);
 }
+
+#if CUSTOM_DCNA_FEATURES
+void syncEngine::syncOnSleepBudgeted(const KOReaderSyncClient::RequestBudget& budget, const bool includeExtensions,
+                                     void (*onPushing)(void* ctx), void* ctx) {
+  if (!sleepBook) return;
+  const SleepBook book = std::move(*sleepBook);
+  sleepBook.reset();
+  KOReaderProgress progress = book.progress;
+
+  if (budget.shouldAbort && budget.shouldAbort(budget.ctx)) return;
+  LOG_INF("SYNC", "Sync on sleep (DCNA): contacting the server (ext=%d)", includeExtensions ? 1 : 0);
+  const Pull remote = pullProgressOnly(book.path, false, budget, includeExtensions);
+  if (budget.shouldAbort && budget.shouldAbort(budget.ctx)) return;
+  if (remote.documentHash.empty() || !remote.extensionsSynced) {
+    LOG_ERR("SYNC", "Sync on sleep: stopped before progress");
+    return;
+  }
+  const bool upload = remote.result == KOReaderSyncClient::NOT_FOUND ||
+                      (remote.result == KOReaderSyncClient::OK && progress.percentage >= remote.remote.percentage);
+  if (!upload) {
+    LOG_INF("SYNC", "Sync on sleep: progress not uploaded (result=%d remote=%.4f local=%.4f)", remote.result,
+            remote.remote.percentage, progress.percentage);
+    return;
+  }
+  if (onPushing) onPushing(ctx);
+  if (budget.shouldAbort && budget.shouldAbort(budget.ctx)) return;
+  progress.document = remote.documentHash;
+  const KOReaderSyncClient::Error result = push(progress, budget);
+  LOG_INF("SYNC", "Sync on sleep: progress upload result=%d", result);
+}
+#endif

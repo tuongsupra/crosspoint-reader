@@ -41,6 +41,26 @@ uint8_t resolveAutoSyncOpen(const bool hasSavedKey, const uint8_t savedValue) {
   return savedValue < 2 ? savedValue : 1;
 }
 
+bool isStatusBarCancelTap(const int tapY, const int screenHeight, const int cancelBandPx) {
+  if (screenHeight <= 0 || cancelBandPx <= 0) return false;
+  if (tapY < 0 || tapY >= screenHeight) return false;
+  return tapY >= screenHeight - cancelBandPx;
+}
+
+const char* stageName(const AutoSyncStage stage) {
+  switch (stage) {
+    case AutoSyncStage::Idle:
+      return "idle";
+    case AutoSyncStage::JoiningWifi:
+      return "joining_wifi";
+    case AutoSyncStage::Pulling:
+      return "pulling";
+    case AutoSyncStage::Pushing:
+      return "pushing";
+  }
+  return "unknown";
+}
+
 const char* startReasonName(const AutoSyncStart reason) {
   switch (reason) {
     case AutoSyncStart::Run:

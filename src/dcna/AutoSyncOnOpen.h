@@ -9,8 +9,11 @@
 #include <memory>
 #include <string>
 
+#include "AutoSyncPolicy.h"
+
 class Epub;
 class GfxRenderer;
+class MappedInputManager;
 struct ProgressChangeResult;
 
 namespace dcna {
@@ -40,12 +43,16 @@ class AutoSyncOnOpen {
   // Call from EpubReaderActivity::renderBook() under RenderLock.
   void onPageRendered(GfxRenderer& renderer);
 
-  // Prepends "*" to the status bar title while syncing, if the text lane is visible.
-  // Call from EpubReaderActivity::renderStatusBar() under RenderLock.
+  // Shows live sync stage + "[Hủy]" in the status bar title while syncing, if
+  // the text lane is visible. Call from EpubReaderActivity::renderStatusBar().
   void decorateStatusTitle(std::string& title, bool textLaneVisible) const;
 
-  // Drives worker start (after first paint), PullReady evaluation, and toast
-  // timeout on the main loop task. Returns true when the reader should repaint.
+  // Consumes a tap on the bottom status bar "[Hủy]" strip while syncing to
+  // cancel immediately without turning a page.
+  bool handleCancelInput(const GfxRenderer& renderer, const MappedInputManager& input);
+
+  // Drives worker start (after first paint), PullReady evaluation, stage
+  // repaint, and toast timeout on the main loop task. Returns true to repaint.
   bool tick(const std::shared_ptr<Epub>& epub, GfxRenderer& renderer, bool overlayOpen, PositionCallback getPosition,
             JumpCallback applyJump, void* ctx);
 
@@ -74,7 +81,7 @@ class AutoSyncOnOpen {
   int initialSpineIndex = -1;
   int initialPageNumber = -1;
   uint32_t toastStartMs = 0;
-  std::atomic<bool> indicatorActive{false};
+  std::atomic<AutoSyncStage> displayStage{AutoSyncStage::Idle};
   mutable std::atomic<bool> indicatorDrawn{false};
   std::atomic<bool> toastActive{false};
   std::shared_ptr<AutoSyncJob> job;

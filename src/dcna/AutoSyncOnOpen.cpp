@@ -139,9 +139,9 @@ void runWorker(AutoSyncJob& job) {
       job.pullResult = syncEngine::pullProgressOnly(job.bookPath, /*smartSync=*/true, makeBudget(job));
       logHeap("after_tls");
 
-      const bool pullUsable = !job.pullResult.documentHash.empty() &&
-                              (job.pullResult.result == KOReaderSyncClient::OK ||
-                               job.pullResult.result == KOReaderSyncClient::NOT_FOUND);
+      const bool pullUsable =
+          !job.pullResult.documentHash.empty() &&
+          (job.pullResult.result == KOReaderSyncClient::OK || job.pullResult.result == KOReaderSyncClient::NOT_FOUND);
       if (!pullUsable) {
         LOG_INF("AUTOSYNC", "Pull ended without actionable result (err=%d http=%d)",
                 static_cast<int>(job.pullResult.result), KOReaderSyncClient::lastHttpCode);
@@ -345,10 +345,9 @@ bool AutoSyncOnOpen::tick(const std::shared_ptr<Epub>& epub, GfxRenderer& render
       }
 
       const syncEngine::Pull& pull = job->pullResult;
-      const float intra = (currentPosition.totalPages > 1)
-                              ? static_cast<float>(currentPosition.pageNumber) /
-                                    static_cast<float>(currentPosition.totalPages - 1)
-                              : 0.0f;
+      const float intra = (currentPosition.totalPages > 1) ? static_cast<float>(currentPosition.pageNumber) /
+                                                                 static_cast<float>(currentPosition.totalPages - 1)
+                                                           : 0.0f;
       const float localPct = epub->calculateProgress(currentPosition.spineIndex, intra);
 
       ProgressComparison comparison = ProgressComparison::Unknown;
@@ -405,7 +404,8 @@ bool AutoSyncOnOpen::tick(const std::shared_ptr<Epub>& epub, GfxRenderer& render
         }
         case AutoSyncAction::PushLocal: {
           const SavedProgressPosition saved = ProgressMapper::toSavedProgress(epub, currentPosition);
-          job->uploadPayload = syncEngine::localProgress(pull.documentHash, bookPath, epub.get(), currentPosition, saved);
+          job->uploadPayload =
+              syncEngine::localProgress(pull.documentHash, bookPath, epub.get(), currentPosition, saved);
           job->command = WorkerCommand::Push;
           if (job->state.compare_exchange_strong(expected, JobState::RunningPush, std::memory_order_acq_rel)) {
             xSemaphoreGive(job->cmdSem);

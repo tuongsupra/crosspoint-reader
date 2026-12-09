@@ -51,6 +51,9 @@
 #include "WifiCredentialStore.h"
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
+#if CUSTOM_DCNA_FEATURES
+#include "dcna/AutoSyncOnOpen.h"
+#endif
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
 #include "components/icons/hiResIcons.h"
@@ -987,6 +990,9 @@ void setup() {
     activityManager.goToCrashReport();
   } else if (resume == BootResume::Silent && snapshotTarget == SILENT_REBOOT_TARGET_READER &&
              !APP_STATE.openEpubPath.empty()) {
+#if CUSTOM_DCNA_FEATURES
+    dcna::AutoSyncOnOpen::suppressNextOpen(APP_STATE.openEpubPath);
+#endif
     activityManager.goToReader(APP_STATE.openEpubPath);
   } else if (resume == BootResume::Silent && snapshotTarget == SILENT_REBOOT_TARGET_JOIN_NETWORK) {
     // Rebooted on the way *into* File Transfer > Join Network for a fresh heap;
@@ -1141,8 +1147,7 @@ void loop() {
         float fx = -1.0f;
         float fy = -1.0f;
         unsigned long holdMs = 0;
-        if (sscanf(cmd.c_str() + 4, "%f %f %lu", &fx, &fy, &holdMs) >= 2 && fx >= 0 && fx <= 1 && fy >= 0 &&
-            fy <= 1) {
+        if (sscanf(cmd.c_str() + 4, "%f %f %lu", &fx, &fy, &holdMs) >= 2 && fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1) {
           // Inverse of GfxRenderer::tapToLogical's orientation mapping.
           float nx = fx;
           float ny = fy;
@@ -1179,8 +1184,7 @@ void loop() {
   // Check for any user activity (button press or release) or active background work
   static unsigned long lastActivityTime = millis();
   const bool userInput = gpio.wasAnyPressed() || gpio.wasAnyReleased() || gpio.wasTouchActivity() ||
-                         halTiltSensor.hadActivity() || remoteActed ||
-                         mappedInputManager.hasRemoteClick();
+                         halTiltSensor.hadActivity() || remoteActed || mappedInputManager.hasRemoteClick();
   if (userInput) lastInputTime = millis();
   idleDisplayWhileAwake();
   if (userInput || activityManager.preventAutoSleep()) {

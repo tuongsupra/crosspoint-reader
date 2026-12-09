@@ -51,6 +51,25 @@ bool insufficientHeap() {
   }
   return false;
 }
+#if CUSTOM_DCNA_FEATURES
+int runBudgetedRequest(freeink::SecureHttpClient& http, const char* method, const std::string& payload,
+                       const KOReaderSyncClient::RequestBudget& budget, std::string* outBody) {
+  if (budget.timeoutMs > 0) http.setTimeout(budget.timeoutMs);
+  if (budget.shouldAbort == nullptr) {
+    return payload.empty() ? http.GET() : http.sendRequest(method, payload);
+  }
+  constexpr size_t MAX_BODY_BYTES = 8 * 1024;
+  return http.sendRequest(
+      method, payload.empty() ? nullptr : reinterpret_cast<const uint8_t*>(payload.data()), payload.size(),
+      [outBody](const uint8_t* data, const size_t len) {
+        if (!outBody) return true;
+        if (outBody->size() + len > MAX_BODY_BYTES) return false;
+        outBody->append(reinterpret_cast<const char*>(data), len);
+        return true;
+      },
+      [&]() { return budget.shouldAbort(budget.ctx); });
+}
+#endif
 }  // namespace
 
 KOReaderSyncClient::Error KOReaderSyncClient::authenticate() {
@@ -127,6 +146,13 @@ KOReaderSyncClient::Error KOReaderSyncClient::createUser() {
 
 KOReaderSyncClient::Error KOReaderSyncClient::getProgress(const std::string& documentHash,
                                                           KOReaderProgress& outProgress) {
+#if CUSTOM_DCNA_FEATURES
+  return getProgress(documentHash, outProgress, RequestBudget{});
+}
+
+KOReaderSyncClient::Error KOReaderSyncClient::getProgress(const std::string& documentHash,
+                                                          KOReaderProgress& outProgress, const RequestBudget& budget) {
+#endif
   lastHttpCode = 0;
   if (!KOREADER_STORE.hasCredentials()) {
     LOG_DBG("KOSync", "No credentials configured");
@@ -146,7 +172,12 @@ KOReaderSyncClient::Error KOReaderSyncClient::getProgress(const std::string& doc
   }
   applyCustomHeaders(http);
   applyAuthHeaders(http);
+#if CUSTOM_DCNA_FEATURES
+  std::string streamedBody;
+  const int httpCode = runBudgetedRequest(http, "GET", "", budget, &streamedBody);
+#else
   const int httpCode = http.GET();
+#endif
   lastHttpCode = httpCode;
 
   LOG_DBG("KOSync", "Get progress response: %d", httpCode);
@@ -167,7 +198,12 @@ KOReaderSyncClient::Error KOReaderSyncClient::getProgress(const std::string& doc
 
   if (httpCode >= 200 && httpCode < 300) {
     JsonDocument doc;
+#if CUSTOM_DCNA_FEATURES
+    const DeserializationError error =
+        deserializeJson(doc, (budget.shouldAbort ? streamedBody : http.getString()).c_str());
+#else
     const DeserializationError error = deserializeJson(doc, http.getString().c_str());
+#endif
     http.end();
 
     if (error) {
@@ -212,6 +248,13 @@ KOReaderSyncClient::Error KOReaderSyncClient::getProgress(const std::string& doc
 }
 
 KOReaderSyncClient::Error KOReaderSyncClient::updateProgress(const KOReaderProgress& progress) {
+#if CUSTOM_DCNA_FEATURES
+  return updateProgress(progress, RequestBudget{});
+}
+
+KOReaderSyncClient::Error KOReaderSyncClient::updateProgress(const KOReaderProgress& progress,
+                                                             const RequestBudget& budget) {
+#endif
   lastHttpCode = 0;
   if (!KOREADER_STORE.hasCredentials()) {
     LOG_DBG("KOSync", "No credentials configured");
@@ -281,7 +324,11 @@ KOReaderSyncClient::Error KOReaderSyncClient::updateProgress(const KOReaderProgr
   applyCustomHeaders(http);
   applyAuthHeaders(http);
   http.addHeader("Content-Type", "application/json");
+#if CUSTOM_DCNA_FEATURES
+  const int httpCode = runBudgetedRequest(http, "PUT", body, budget, nullptr);
+#else
   const int httpCode = http.sendRequest("PUT", body);
+#endif
   http.end();
   lastHttpCode = httpCode;
 

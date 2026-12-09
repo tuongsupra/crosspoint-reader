@@ -13,7 +13,11 @@ class KOReaderSettingsActivity final : public UiListActivity {
  public:
   explicit KOReaderSettingsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
 
+#if CUSTOM_DCNA_FEATURES
+  static constexpr int MENU_ITEMS = 14;
+#else
   static constexpr int MENU_ITEMS = 13;
+#endif
 
   void render(RenderLock&&) override;
 

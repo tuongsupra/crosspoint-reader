@@ -87,7 +87,13 @@ bool KOReaderCredentialStore::fromJson(JsonVariantConst doc) {
   }
   setSendMetadata(doc["sendMetadata"] | false);
   setSyncClippings(doc["syncClippings"] | false);
+#if CUSTOM_DCNA_FEATURES
+  const JsonVariantConst syncOnSleepValue = doc["syncOnSleep"];
+  setSyncOnSleep(syncOnSleepValue | true);
+  if (syncOnSleepValue.isNull()) needsResave = true;
+#else
   setSyncOnSleep(doc["syncOnSleep"] | false);
+#endif
 
   size_t headerIndex = 0;
   for (JsonObjectConst headerObj : doc["headers"].as<JsonArrayConst>()) {

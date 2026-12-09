@@ -31,12 +31,15 @@ Trên trang nạp, chọn bản mới nhất → **Cập nhật**. Cài đặt v
 
 ## 3. Kết nối Readest
 
-1. Trên máy: **Cài đặt → Kết nối → Plugins = Bật**, rồi kết nối WiFi.
-2. **Home → Plugins → Plugin Hub → Readest → Cài**. Hoặc chép thư mục `readest/` (tải từ [Readest releases](https://github.com/readest/readest/releases/latest)) vào `/.crosspoint/plugins/` trên thẻ SD.
-3. Trên máy mở **File Transfer**. Trên điện thoại mở địa chỉ máy hiện ra → **Plugins** → thẻ **Readest** → **Sign in**. Mở link, kiểm tra mã khớp, bấm **Link Reader**. Để tick **Sync reading progress**.
-4. Kiểm tra **Cài đặt → KOReader Sync**: máy chủ là Readest, **Document Matching = Binary**. Đặt **Sync behavior = Smart**.
-5. Sách tải về nằm ở thư mục `/Readest/`. Muốn highlight đồng bộ 2 chiều thì bật **Sync Clippings**.
-6. Đồng bộ thủ công: khi đang đọc, mở menu → **Sync Progress**.
+1. Trên máy: **Cài đặt → Kết nối → Plugin = BẬT**, rồi kết nối **Wi-Fi**.
+2. **Màn hình chính → Plugin → Plugin Hub → Readest → Cài đặt**. Hoặc chép thư mục `readest/` (tải từ [Readest releases](https://github.com/readest/readest/releases/latest)) vào `/.crosspoint/plugins/` trên thẻ SD.
+3. Trên máy mở **Truyền tệp**. Trên điện thoại mở địa chỉ máy hiện ra → **Plugins** → thẻ **Readest** → **Sign in**. Mở liên kết, kiểm tra mã khớp, bấm **Link Reader** và giữ chọn **Sync reading progress**.
+4. Kiểm tra **Cài đặt → Kết nối → CrossPoint Sync**: máy chủ là Readest, **Khớp tài liệu = Nhị phân**, **Cách đồng bộ = Đồng bộ thông minh**. Đảm bảo **Đồng bộ khi vào chế độ ngủ = BẬT** và **Tự đồng bộ khi mở sách = BẬT** (mặc định đã bật).
+   - *Kết quả mong đợi:* cấu hình đồng bộ lưu ổn định sau khi khởi động lại máy.
+5. Sách tải về nằm ở thư mục `/Readest/`. Muốn đồng bộ đoạn đánh dấu 2 chiều thì bật **Đồng bộ đoạn đánh dấu = BẬT**.
+6. Đồng bộ thủ công: khi đang đọc, mở **Menu đọc → Đồng bộ tiến độ**.
+7. Tự đồng bộ (từ bản 0.3.0): khi mở sách hoặc khi máy thức dậy đang mở sách, máy hiện trang lưu trên máy ngay rồi tự kiểm tra tiến độ trên Readest ở chế độ nền (hiện ký hiệu `*` nhỏ trên thanh trạng thái trong lúc kiểm tra, tối đa 10 giây).
+   - *Kết quả mong đợi:* nếu Readest đang ở trang xa hơn (và bạn chưa lật trang), máy tự chuyển tới trang đó và hiện thông báo **"Đã đồng bộ từ Readest"** trong 3 giây. Máy chỉ tiến tới, không tự lùi trang; nếu máy đọc xa hơn, máy tự gửi tiến độ mới lên Readest. Khi pin dưới 15%, chưa đăng nhập Readest, chưa lưu mạng Wi-Fi hoặc mất mạng, máy bỏ qua im lặng và tắt Wi-Fi ngay khi xong.
 
 ## 4. Cài đặt trang đọc (từ bản 0.2.0)
 

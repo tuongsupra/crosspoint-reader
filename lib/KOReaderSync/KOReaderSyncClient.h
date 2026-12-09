@@ -87,6 +87,15 @@ class KOReaderSyncClient {
     USER_EXISTS
   };
 
+#if CUSTOM_DCNA_FEATURES
+  // Optional bounded timeout and cooperative abort callback for background sync.
+  struct RequestBudget {
+    uint32_t timeoutMs = 0;  // 0 keeps the HTTP client default timeout
+    bool (*shouldAbort)(void* ctx) = nullptr;
+    void* ctx = nullptr;
+  };
+#endif
+
   /**
    * Authenticate with the sync server (validate credentials).
    * @return OK on success, error code on failure
@@ -108,6 +117,9 @@ class KOReaderSyncClient {
    * @return OK on success, NOT_FOUND if no progress exists, error code on failure
    */
   static Error getProgress(const std::string& documentHash, KOReaderProgress& outProgress);
+#if CUSTOM_DCNA_FEATURES
+  static Error getProgress(const std::string& documentHash, KOReaderProgress& outProgress, const RequestBudget& budget);
+#endif
 
   /**
    * Update reading progress for a document.
@@ -115,6 +127,9 @@ class KOReaderSyncClient {
    * @return OK on success, error code on failure
    */
   static Error updateProgress(const KOReaderProgress& progress);
+#if CUSTOM_DCNA_FEATURES
+  static Error updateProgress(const KOReaderProgress& progress, const RequestBudget& budget);
+#endif
 
   /**
    * Get human-readable error message.

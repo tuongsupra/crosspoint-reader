@@ -2,6 +2,12 @@
 
 Mục `## X.Y.Z` trên cùng là bản sẽ được phát hành khi file này được đẩy lên nhánh `m4p-custom`.
 
+## 0.3.0
+
+- Tự đồng bộ tiến độ đọc khi mở sách và khi máy thức dậy (chỉ tiến tới, không tự lùi trang).
+- Mặc định bật **Đồng bộ khi vào chế độ ngủ** (giữ nguyên nếu bạn đã tắt trước đó).
+- Nạp từ bản 0.2.0: dùng **Cập nhật** trên trang nạp web (giữ nguyên Wi-Fi và cài đặt).
+
 ## 0.2.0
 
 - Lề trái/phải và lề trên/dưới chỉnh riêng (0–80 px).

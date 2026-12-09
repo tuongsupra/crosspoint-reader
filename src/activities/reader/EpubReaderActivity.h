@@ -20,6 +20,9 @@
 #include "ReaderActivity.h"
 #include "ReaderToolbarUi.h"
 #include "components/OptionPopup.h"
+#if CUSTOM_DCNA_FEATURES
+#include "dcna/AutoSyncOnOpen.h"
+#endif
 
 class EpubReaderActivity final : public ReaderActivity {
 #ifdef BOARD_HAS_PSRAM
@@ -58,6 +61,9 @@ class EpubReaderActivity final : public ReaderActivity {
   bool showClippingMessage = false;
   StrId clippingMessage = StrId::STR_CLIPPING_SAVED;
   unsigned long clippingMessageTime = 0UL;
+#if CUSTOM_DCNA_FEATURES
+  dcna::AutoSyncOnOpen dcnaAutoSync;
+#endif
   bool currentPageBookmarked = false;
   int idlePrewarmSpine = -1;
   int idlePrewarmPage = -1;
@@ -282,6 +288,9 @@ class EpubReaderActivity final : public ReaderActivity {
   ~EpubReaderActivity() override;
 
   void loop() override;
+#if CUSTOM_DCNA_FEATURES
+  void onExit() override;
+#endif
   void prepareForSleep() override;
   void render(RenderLock&& lock) override;
 

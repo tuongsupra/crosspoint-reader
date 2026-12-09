@@ -39,6 +39,14 @@ Pull pull(const std::string& bookPath, bool smartSync);
 // Uploads the position the user or smart sync chose.
 KOReaderSyncClient::Error push(const KOReaderProgress& progress);
 
+#if CUSTOM_DCNA_FEATURES
+// Fetches reading progress using a bounded timeout and cooperative abort callback.
+// Skipping extensions avoids racing on the live reader's CLIPPINGS singleton.
+Pull pullProgressOnly(const std::string& bookPath, bool smartSync, const KOReaderSyncClient::RequestBudget& budget,
+                      bool includeExtensions = false);
+KOReaderSyncClient::Error push(const KOReaderProgress& progress, const KOReaderSyncClient::RequestBudget& budget);
+#endif
+
 // Builds the upload for a local position: the rich position and book metadata
 // are included when the server type and settings allow them. epub may be null;
 // the metadata then carries the filename only.

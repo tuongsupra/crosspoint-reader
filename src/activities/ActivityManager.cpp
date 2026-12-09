@@ -12,6 +12,9 @@
 #include <algorithm>
 
 #include "Activity.h"
+#if CUSTOM_DCNA_FEATURES
+#include "dcna/AutoSyncOnOpen.h"
+#endif
 #include "CrossPointSettings.h"
 #include "HapticFeedback.h"
 #include "OpdsServerStore.h"
@@ -382,6 +385,9 @@ void ActivityManager::goToFullScreenMessage(std::string message, EpdFontFamily::
 }
 
 void ActivityManager::goHome(HomeMenuItem initialMenuItem, bool cleanInitialRefresh) {
+#if CUSTOM_DCNA_FEATURES
+  dcna::AutoSyncOnOpen::clearSuppression();
+#endif
   if (initialMenuItem == HomeMenuItem::NONE && currentActivity) {
     const auto& activityName = currentActivity->name;
     if (activityName == "FileBrowser") {

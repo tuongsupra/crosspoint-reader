@@ -50,15 +50,35 @@ std::string syncEngine::documentId(const std::string& bookPath) {
 }
 
 syncEngine::Pull syncEngine::pull(const std::string& bookPath, const bool smartSync) {
+#if CUSTOM_DCNA_FEATURES
+  return pullProgressOnly(bookPath, smartSync, KOReaderSyncClient::RequestBudget{}, /*includeExtensions=*/true);
+}
+
+syncEngine::Pull syncEngine::pullProgressOnly(const std::string& bookPath, const bool smartSync,
+                                              const KOReaderSyncClient::RequestBudget& budget,
+                                              const bool includeExtensions) {
+#endif
   Pull pull;
   const DocumentMatchMethod method = KOREADER_STORE.getMatchMethod();
   pull.documentHash = documentIdFor(bookPath, method);
   if (pull.documentHash.empty()) return pull;
 
+#if CUSTOM_DCNA_FEATURES
+  if (includeExtensions) {
+    pull.extensionsSynced = syncExtensions(bookPath, pull.documentHash);
+    if (!pull.extensionsSynced) return pull;
+  }
+  if (budget.shouldAbort && budget.shouldAbort(budget.ctx)) {
+    pull.result = KOReaderSyncClient::NETWORK_ERROR;
+    return pull;
+  }
+  pull.result = KOReaderSyncClient::getProgress(pull.documentHash, pull.remote, budget);
+#else
   pull.extensionsSynced = syncExtensions(bookPath, pull.documentHash);
   if (!pull.extensionsSynced) return pull;
 
   pull.result = KOReaderSyncClient::getProgress(pull.documentHash, pull.remote);
+#endif
   LOG_DBG("SYNC", "Remote progress: result=%d http=%d doc=%s", pull.result, KOReaderSyncClient::lastHttpCode,
           pull.documentHash.c_str());
 
@@ -68,8 +88,14 @@ syncEngine::Pull syncEngine::pull(const std::string& bookPath, const bool smartS
         documentIdFor(bookPath, method == DocumentMatchMethod::FILENAME ? DocumentMatchMethod::BINARY
                                                                         : DocumentMatchMethod::FILENAME);
     KOReaderProgress alternate;
+#if CUSTOM_DCNA_FEATURES
+    const bool aborted = budget.shouldAbort && budget.shouldAbort(budget.ctx);
+    if (!aborted && !alternateHash.empty() && alternateHash != pull.documentHash &&
+        KOReaderSyncClient::getProgress(alternateHash, alternate, budget) == KOReaderSyncClient::OK) {
+#else
     if (!alternateHash.empty() && alternateHash != pull.documentHash &&
         KOReaderSyncClient::getProgress(alternateHash, alternate) == KOReaderSyncClient::OK) {
+#endif
       if (pull.result == KOReaderSyncClient::NOT_FOUND) {
         pull.remote = std::move(alternate);
         pull.result = KOReaderSyncClient::OK;
@@ -84,3 +110,10 @@ syncEngine::Pull syncEngine::pull(const std::string& bookPath, const bool smartS
 KOReaderSyncClient::Error syncEngine::push(const KOReaderProgress& progress) {
   return KOReaderSyncClient::updateProgress(progress);
 }
+
+#if CUSTOM_DCNA_FEATURES
+KOReaderSyncClient::Error syncEngine::push(const KOReaderProgress& progress,
+                                           const KOReaderSyncClient::RequestBudget& budget) {
+  return KOReaderSyncClient::updateProgress(progress, budget);
+}
+#endif

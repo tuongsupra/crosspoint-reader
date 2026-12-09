@@ -348,6 +348,9 @@ bool EpubReaderActivity::loadBook() {
   if (!CLIPPINGS.loadForBook(epub->getPath(), epub->getTitle(), epub->getAuthor(), "epub")) {
     LOG_ERR("CLIP", "Failed to load clippings for %s", epub->getPath().c_str());
   }
+#if CUSTOM_DCNA_FEATURES
+  dcnaAutoSync.prepare(epub->getPath());
+#endif
   return true;
 }
 
@@ -789,6 +792,19 @@ void EpubReaderActivity::loop() {
   }
 
   rememberBookOnceRendered();
+
+#if CUSTOM_DCNA_FEATURES
+  if (pageRendered.load(std::memory_order_acquire) &&
+      dcnaAutoSync.tick(
+          epub, renderer, overlay != Overlay::None,
+          [](void* ctx) { return static_cast<EpubReaderActivity*>(ctx)->getCurrentPosition(); },
+          [](void* ctx, const ProgressChangeResult& jump) {
+            static_cast<EpubReaderActivity*>(ctx)->applyProgressChange(jump);
+          },
+          this)) {
+    requestUpdate();
+  }
+#endif
 
   // The radio stopped for a chapter build: once the render task has let go of the lock, that page
   // is on screen; once the build tick below has finished the chapter, no parser is left alive and
@@ -1444,6 +1460,9 @@ unsigned long EpubReaderActivity::confirmLongPressThreshold() const {
 }
 
 bool EpubReaderActivity::launchKOReaderSync() {
+#if CUSTOM_DCNA_FEATURES
+  dcnaAutoSync.cancelAndWait(2000);
+#endif
   flushReaderSession();
 
   // Without a KOReader server the sync activity only brings the device online
@@ -1501,6 +1520,9 @@ bool EpubReaderActivity::launchKOReaderSync() {
   }
   LOG_DBG("KOSync", "Epub released (heap after: %u)", (unsigned)ESP.getFreeHeap());
 
+#if CUSTOM_DCNA_FEATURES
+  dcna::AutoSyncOnOpen::suppressNextOpen(savedEpubPath);
+#endif
   activityManager.replaceActivity(std::make_unique<KOReaderSyncActivity>(
       renderer, mappedInput, savedEpubPath, localPos, std::move(localKoPos), std::move(localChapterName)));
   return true;
@@ -1560,6 +1582,9 @@ void EpubReaderActivity::toggleAutoPageTurn(const uint8_t selectedPageTurnOption
 
 bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
   if (!section) return false;
+#if CUSTOM_DCNA_FEATURES
+  dcnaAutoSync.onUserMoved();
+#endif
   // A "Bluetooth failed" note has been read: the page this turn paints shows the title again.
   bleturner::acknowledgeLinkNote();
   {
@@ -1603,6 +1628,9 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
 
 bool EpubReaderActivity::skipPages(int amount) {
   if (!section) return false;
+#if CUSTOM_DCNA_FEATURES
+  dcnaAutoSync.onUserMoved();
+#endif
   bleturner::acknowledgeLinkNote();
   if (amount > 0) {
     RenderLock lock;
@@ -2071,6 +2099,9 @@ void EpubReaderActivity::renderBook() {
     LOG_DBG("ERS", "Rendered page in %dms", millis() - start);
     lastRenderCompleteMs = millis();
     markPageRendered();
+#if CUSTOM_DCNA_FEATURES
+    dcnaAutoSync.noteFirstPageRendered();
+#endif
   }
 
   const int estimatedTotalPages = section->estimatedTotalPages();
@@ -2110,6 +2141,11 @@ void EpubReaderActivity::renderBook() {
   if (showClippingMessage) {
     GUI.drawPopup(renderer, I18N.get(clippingMessage));
   }
+#if CUSTOM_DCNA_FEATURES
+  if (dcnaAutoSync.showingToast()) {
+    GUI.drawPopup(renderer, tr(STR_DCNA_SYNCED_FROM_SERVER));
+  }
+#endif
 
   pageBufferStale = false;  // the page is back in the framebuffer
 
@@ -2673,6 +2709,11 @@ void EpubReaderActivity::renderStatusBar() const {
     title = epub ? epub->getTitle() : "";
   }
 
+#if CUSTOM_DCNA_FEATURES
+  if (dcnaAutoSync.showStatusIndicator() && sb.textLaneVisible(true)) {
+    title = title.empty() ? "*" : ("* " + title);
+  }
+#endif
   GUI.drawStatusBar(renderer, bookProgress, currentPage, pageCount, title, 0, textYOffset, true, currentPageBookmarked,
                     section ? section->isBuilding() : false);
 }
@@ -3571,7 +3612,17 @@ void EpubReaderActivity::restoreSavedPosition() {
   requestUpdate();
 }
 
+#if CUSTOM_DCNA_FEATURES
+void EpubReaderActivity::onExit() {
+  dcnaAutoSync.cancelAndWait(2000);
+  ReaderActivity::onExit();
+}
+#endif
+
 void EpubReaderActivity::prepareForSleep() {
+#if CUSTOM_DCNA_FEATURES
+  dcnaAutoSync.cancelAndWait(2000);
+#endif
   ReaderActivity::prepareForSleep();
   if (!epub || !KOREADER_STORE.getSyncOnSleep() || !KOREADER_STORE.hasCredentials()) return;
   // Sync On Sleep runs after this activity is gone, so hand over the position now.

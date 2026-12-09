@@ -40,14 +40,22 @@ constexpr int IDX_SIGN_UP = 11;
 constexpr int IDX_AUTHENTICATE = 12;
 #endif
 
-constexpr StrId menuNames[KOReaderSettingsActivity::MENU_ITEMS] = {
-    StrId::STR_USERNAME,        StrId::STR_PASSWORD,        StrId::STR_SYNC_SERVER_URL,   StrId::STR_SERVER_TYPE,
-    StrId::STR_CUSTOM_HEADER_1, StrId::STR_CUSTOM_HEADER_2, StrId::STR_DOCUMENT_MATCHING, StrId::STR_SEND_METADATA,
-    StrId::STR_SYNC_BEHAVIOR,   StrId::STR_SYNC_CLIPPINGS,  StrId::STR_SYNC_ON_SLEEP,
+constexpr StrId menuNames[KOReaderSettingsActivity::MENU_ITEMS] = {StrId::STR_USERNAME,
+                                                                   StrId::STR_PASSWORD,
+                                                                   StrId::STR_SYNC_SERVER_URL,
+                                                                   StrId::STR_SERVER_TYPE,
+                                                                   StrId::STR_CUSTOM_HEADER_1,
+                                                                   StrId::STR_CUSTOM_HEADER_2,
+                                                                   StrId::STR_DOCUMENT_MATCHING,
+                                                                   StrId::STR_SEND_METADATA,
+                                                                   StrId::STR_SYNC_BEHAVIOR,
+                                                                   StrId::STR_SYNC_CLIPPINGS,
+                                                                   StrId::STR_SYNC_ON_SLEEP,
 #if CUSTOM_DCNA_FEATURES
-    StrId::STR_DCNA_AUTO_SYNC_OPEN,
+                                                                   StrId::STR_DCNA_AUTO_SYNC_OPEN,
 #endif
-    StrId::STR_SIGN_UP,         StrId::STR_AUTHENTICATE};
+                                                                   StrId::STR_SIGN_UP,
+                                                                   StrId::STR_AUTHENTICATE};
 
 constexpr int SERVER_TYPE_ITEMS = 3;
 constexpr StrId serverTypeNames[SERVER_TYPE_ITEMS] = {StrId::STR_CROSSPOINT, StrId::STR_KOSYNC_SERVER,

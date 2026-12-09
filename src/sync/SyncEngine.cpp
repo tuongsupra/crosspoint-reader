@@ -90,7 +90,11 @@ syncEngine::Pull syncEngine::pullProgressOnly(const std::string& bookPath, const
     KOReaderProgress alternate;
 #if CUSTOM_DCNA_FEATURES
     const bool aborted = budget.shouldAbort && budget.shouldAbort(budget.ctx);
-    if (!aborted && !alternateHash.empty() && alternateHash != pull.documentHash &&
+    // For background progress-only sync (includeExtensions == false), only query
+    // the alternate hash when the primary hash had no record on the server,
+    // avoiding a second 2-3 s HTTPS round-trip on every book open.
+    const bool tryAlternate = includeExtensions || pull.result == KOReaderSyncClient::NOT_FOUND;
+    if (!aborted && tryAlternate && !alternateHash.empty() && alternateHash != pull.documentHash &&
         KOReaderSyncClient::getProgress(alternateHash, alternate, budget) == KOReaderSyncClient::OK) {
 #else
     if (!alternateHash.empty() && alternateHash != pull.documentHash &&

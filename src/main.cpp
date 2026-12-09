@@ -53,6 +53,7 @@
 #include "activities/ActivityManager.h"
 #if CUSTOM_DCNA_FEATURES
 #include "dcna/AutoSyncOnOpen.h"
+#include "dcna/SleepSyncDcna.h"
 #endif
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
@@ -388,6 +389,7 @@ static bool loadSleepFrameBuffer() {
 // Set while a sleep is in progress once its WiFi join has failed.
 static bool sleepJoinFailed = false;
 
+#if !CUSTOM_DCNA_FEATURES
 // The saved networks to try at sleep, best first, at most two. One saved
 // network is tried directly. With several, a scan finds which are in range:
 // the last-used one comes first, then the strongest. The scan costs a few
@@ -423,6 +425,7 @@ static std::vector<WifiCredential> pickSleepNetworks() {
   }
   return picked;
 }
+#endif
 
 // Joins a saved network for work done on the way into sleep.
 // Bounded by a 10-second deadline per network, two networks at most, and
@@ -433,6 +436,11 @@ static bool joinWifiForSleep(const bool showPopup) {
   // Plugin delivery and book sync both call this; a failed join is not repeated in the same sleep.
   if (sleepJoinFailed) return false;
   sleepJoinFailed = true;
+#if CUSTOM_DCNA_FEATURES
+  if (!dcna::joinWifiForSleepDcna(renderer, gpio, showPopup)) return false;
+  sleepJoinFailed = false;
+  return true;
+#else
   // A failed reading is not a low battery: only a known low level skips the join.
   uint16_t battery = 0;
   if (!powerManager.readBatteryPercentage(battery)) {
@@ -476,6 +484,7 @@ static bool joinWifiForSleep(const bool showPopup) {
   trustedtime::startSync();  // snap the clock floor while the network is up
   sleepJoinFailed = false;
   return true;
+#endif
 }
 
 // Plugin-event delivery on the way into deep sleep. sleep.enter is delivered
@@ -528,6 +537,7 @@ static void deliverSleepPluginEvents(const bool allowNetwork) {
   if (joinWifiForSleep(true)) pluginevents::drain(&renderer);
 }
 
+#if !CUSTOM_DCNA_FEATURES
 // Sync On Sleep: syncs the book the reader was showing. Runs after the sleep
 // screen is up, so the reader's memory is free and nothing is drawn afterwards.
 static void syncBookOnSleep(const bool allowNetwork) {
@@ -556,6 +566,7 @@ static void syncBookOnSleep(const bool allowNetwork) {
 #endif
   syncEngine::syncOnSleep();
 }
+#endif
 
 #if FREEINK_DEVICE_PICCO
 // Charge strip along the bottom of the retained sleep screen.
@@ -602,9 +613,11 @@ void enterDeepSleep(bool fromTimeout = false) {
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
   APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
 
-  // Light off first: plugin delivery and Sync On Sleep below can hold the device
-  // awake for a long time. SETTINGS.frontlightOn keeps the preference for wake.
+  // Light off first on upstream; DCNA keeps frontlight on during the brief
+  // cancellable sleep sync popup and turns it off right before goToSleep().
+#if !CUSTOM_DCNA_FEATURES
   Frontlight.setOn(false);
+#endif
 
   // Sleep may end in a power-off (battery death, latch); persist the clock
   // floor now so a later cold boot resumes from it.
@@ -621,6 +634,13 @@ void enterDeepSleep(bool fromTimeout = false) {
       SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME ||
       (fromTimeout &&
        SETTINGS.quickResumeSleepScreen == CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT);
+#if CUSTOM_DCNA_FEATURES
+  const bool preserveSleepFramebuffer =
+      isQuickResumeSleep || SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::TRANSPARENT_CUSTOM ||
+      SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::COVER_TRANSPARENT;
+  dcna::runSleepSyncWithStatus(renderer, gpio, bluetoothStopped, preserveSleepFramebuffer, isQuickResumeSleep);
+  Frontlight.setOn(false);
+#endif
   // Every sleep mode leaves a complete retained frame on the e-ink panel. Keep
   // it visible until the first useful reader or home paint replaces it.
   APP_STATE.showBootScreen = false;
@@ -636,7 +656,9 @@ void enterDeepSleep(bool fromTimeout = false) {
     Storage.remove(SLEEP_FRAME_FILE);
   }
 
+#if !CUSTOM_DCNA_FEATURES
   syncBookOnSleep(bluetoothStopped);
+#endif
 
   // Tear down WiFi so the modem power domain isn't held alive across deep sleep.
   // Wake from deep sleep is effectively a chip reset, so no state needs to survive.

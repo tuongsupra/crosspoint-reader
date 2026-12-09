@@ -7,7 +7,10 @@
 namespace dcna {
 
 constexpr int AUTO_SYNC_MIN_BATTERY_PERCENT = 15;
-constexpr uint32_t AUTO_SYNC_TOTAL_TIMEOUT_MS = 10000;
+constexpr int SLEEP_SYNC_MIN_BATTERY_PERCENT = 20;
+constexpr uint32_t AUTO_SYNC_TOTAL_TIMEOUT_MS = 30000;
+constexpr int AUTO_SYNC_CANCEL_BAND_PX = 64;
+constexpr int AUTO_SYNC_CANCEL_PADDING_PX = 24;
 
 struct AutoSyncInputs {
   bool settingEnabled = false;
@@ -32,6 +35,13 @@ enum class AutoSyncAction : uint8_t {
   PushLocal,
 };
 
+enum class AutoSyncStage : uint8_t {
+  Idle,
+  JoiningWifi,
+  Pulling,
+  Pushing,
+};
+
 // Priority order: Disabled > NoAccount > NoWifi > AlreadyDone > LowBattery.
 // Unknown battery (-1) is allowed to run; known battery < 15% is skipped.
 AutoSyncStart shouldStart(const AutoSyncInputs& in);
@@ -51,7 +61,17 @@ bool resolveSyncOnSleep(bool hasSavedKey, bool savedValue, bool dcnaBuild);
 // preserves 0/1, clamps out-of-range values to 1.
 uint8_t resolveAutoSyncOpen(bool hasSavedKey, uint8_t savedValue);
 
+// True when a tap lands inside the bottom status-bar cancel strip.
+bool isStatusBarCancelTap(int tapY, int screenHeight, int cancelBandPx = AUTO_SYNC_CANCEL_BAND_PX);
+
+// Computes bottom touch strip height covering the status bar plus inset padding.
+int statusBarCancelBandPx(int bottomInsetPx, int statusBarHeightPx);
+
+// Sleep sync requires >= 20% battery when known; unknown (-1) is allowed.
+bool sleepBatteryAllowsSync(int batteryPercent);
+
 const char* startReasonName(AutoSyncStart reason);
 const char* actionName(AutoSyncAction action);
+const char* stageName(AutoSyncStage stage);
 
 }  // namespace dcna

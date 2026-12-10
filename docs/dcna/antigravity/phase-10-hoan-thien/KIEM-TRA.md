@@ -1,14 +1,14 @@
-# Kiểm tra Phase 5 (hồi quy toàn bộ cho bản 1.0.0)
+# Kiểm tra Phase 10 (hồi quy toàn bộ cho bản 1.0.0)
 
 ## A. Agent tự kiểm tra
 
 | # | Kiểm tra | Kỳ vọng |
 |---|---|---|
-| A1 | Build 2 env sau merge | SUCCESS; ghi kích thước 0.5.0 → 1.0.0 |
+| A1 | Build 2 env sau merge | SUCCESS; ghi kích thước 0.10.0 → 1.0.0 |
 | A2 | `ctest`, `pytest test/dcna`, `node --test flasher/core.test.mjs` | 100% |
 | A3 | 8 lỗi nhỏ | mỗi lỗi có commit + test FAIL→PASS (hoặc kiểm Playwright) |
 | A4 | `git diff upstream/<nguồn>...HEAD --stat` | chỉ file DCNA và các móc trong bảng ở `GHI-CHU-KY-THUAT.md` |
-| A5 | Chuyển đổi cài đặt 0.5.0 → 1.0.0 | test với JSON mẫu, giữ nguyên lề, giãn dòng, thước dòng, auto sync, nút, kéo viền chỉnh đèn |
+| A5 | Chuyển đổi cài đặt 0.10.0 → 1.0.0 | test với JSON mẫu, giữ nguyên lề, giãn dòng, thước dòng, auto sync, nút, kéo viền chỉnh đèn |
 | A6 | Trang nạp (Playwright) | danh sách phiên bản; manifest 404 → báo lỗi; nút chọn phiên bản bị khóa khi bận |
 
 ## B. Bạn tự kiểm tra trên máy (bản 1.0.0)
@@ -34,6 +34,13 @@
 ### B5. Trang nạp (lỗi nhỏ đã sửa)
 - [ ] Chọn **Khôi phục** với file `firmware.bin` (không phải file sao lưu) → bị từ chối ngay, máy không bị xóa.
 - [ ] Rút cáp giữa lúc **Cập nhật** → báo lỗi; cắm lại, Cập nhật lần nữa → máy chạy bình thường.
+
+### B5b. Tính năng từ CrossPink (hồi quy Phase 5–9)
+- [ ] Giới thiệu: bảng phân vùng mới (slot app 7,75 MB); Cập nhật từ 0.10.0 lên 1.0.0 không đòi Cài đầy đủ.
+- [ ] Thống kê đọc: hôm nay, chuỗi, lịch đọc, thời gian còn lại trên thanh trạng thái vẫn đúng sau khi cập nhật (không mất lịch sử).
+- [ ] Lịch Việt: hôm nay khớp lịch giấy; 6 kiểu màn ngủ mới vẽ đúng.
+- [ ] Thư viện: Yêu thích, Đọc kế tiếp, trạng thái, bộ lọc nhanh, Cùng tác giả, Tìm chương còn nguyên dữ liệu.
+- [ ] Cài đặt nhanh, vùng chạm dọc, gõ Telex, gợn chạm (và VCOM, hiệu ứng lật trang nếu đã phát hành).
 
 ### B6. Dùng thực tế 3 ngày
 - [ ] Không treo, không khởi động lại bất thường.

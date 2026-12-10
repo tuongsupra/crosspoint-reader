@@ -1,6 +1,6 @@
 # Bộ giao việc cho Antigravity — Firmware CrossPoint DCNA (Metalio E-Ink4-Plus)
 
-Bộ tài liệu này chia dự án thành 5 phase. Mỗi phase nằm trong một thư mục riêng, giao cho Antigravity trong **một cuộc hội thoại riêng**.
+Bộ tài liệu này chia dự án thành 11 phase (0–10). Mỗi phase nằm trong một thư mục riêng, giao cho Antigravity trong **một cuộc hội thoại riêng**.
 
 ## Cấu trúc
 
@@ -17,7 +17,12 @@ antigravity/
 ├── phase-2-tu-dong-dong-bo/← tự đồng bộ khi mở sách / thức dậy / ngủ → dcna-v0.3.0
 ├── phase-3-den-tuya/       ← màn hình bật/tắt đèn Tuya → dcna-v0.4.0
 ├── phase-4-den-nen-ota/    ← kéo viền chỉnh sáng/ấm + cập nhật OTA từ fork → dcna-v0.5.0
-└── phase-5-hoan-thien/     ← merge upstream, sửa lỗi nhỏ còn nợ, bản 1.0.0
+├── phase-5-mo-rong-flash/  ← nới slot app 6,25 → 7,75 MB (bắt buộc Cài đầy đủ) → dcna-v0.6.0
+├── phase-6-thong-ke-doc/   ← thống kê đọc, chuỗi ngày, lịch đọc, thời gian còn lại → dcna-v0.7.0
+├── phase-7-lich-viet-man-ngu/ ← lịch âm Việt + 6 kiểu màn hình ngủ mới → dcna-v0.8.0
+├── phase-8-thu-vien/       ← yêu thích, đọc kế tiếp, trạng thái đọc, tìm chương → dcna-v0.9.0
+├── phase-9-cam-ung-giao-dien/ ← cài đặt nhanh, vùng chạm dọc, gõ Telex, gợn chạm, VCOM → dcna-v0.10.0
+└── phase-10-hoan-thien/    ← merge upstream, sửa lỗi nhỏ còn nợ, bản 1.0.0
 ```
 
 Mỗi thư mục phase có 4 file:
@@ -53,7 +58,14 @@ Rules, skills, agents phụ và hook đã có sẵn trong thư mục `.agents/` 
 | 2 | Phase 1 đạt | `dcna-v0.3.0`: tự đồng bộ |
 | 3 | Phase 2 đạt + đã có Access ID/Secret Tuya (phụ lục A trong thiết kế) | `dcna-v0.4.0`: đèn Tuya |
 | 4 | Phase 3 đạt | `dcna-v0.5.0`: kéo viền chỉnh đèn nền, OTA từ fork |
-| 5 | Phase 4 đạt | `dcna-v1.0.0` |
+| 5 | Phase 4 đạt (có thể làm ngay sau Phase 2 nếu muốn: khi đó bỏ phần OTA, Phase 4 phải tự kiểm tra bảng phân vùng) | `dcna-v0.6.0`: slot app 7,75 MB |
+| 6 | Phase 5 đạt | `dcna-v0.7.0`: thống kê đọc |
+| 7 | Phase 6 đạt | `dcna-v0.8.0`: lịch Việt, màn ngủ mới |
+| 8 | Phase 7 đạt | `dcna-v0.9.0`: thư viện |
+| 9 | Phase 8 đạt (Task 9.7 hiệu ứng lật trang chỉ làm sau khi chủ dự án xác nhận danh sách hiệu ứng, xem F13) | `dcna-v0.10.0`: cảm ứng và giao diện |
+| 10 | Phase 9 đạt | `dcna-v1.0.0` |
+
+Phase 5–9 làm lại các tính năng của CrossPink. Đặc tả chung: `docs/dcna/CROSSPINK-TINH-NANG.md`.
 
 ## Mẹo khi làm với Antigravity
 

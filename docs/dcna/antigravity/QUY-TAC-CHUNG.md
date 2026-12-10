@@ -6,6 +6,7 @@ Bạn là kỹ sư C++ nhúng cấp cao làm việc trên firmware CrossPoint, b
 
 1. `CLAUDE.md` và `AGENTS.md` ở gốc repo (luật của dự án CrossPoint). Đọc các mục trong `.agents/rules/` mà bảng "Decision being changed" trỏ tới cho đúng loại thay đổi. Dùng skill trong `.agents/skills/` khi phù hợp (`heap-discipline`, `control-flow-clarity`, `scope-discipline`).
 2. `docs/superpowers/specs/2026-12-09-crosspoint-m4p-custom-design.md`: thiết kế đã được duyệt. **Đây là tài liệu có thẩm quyền cao nhất.** Kế hoạch phase mâu thuẫn với thiết kế thì theo thiết kế và ghi lại.
+   Từ Phase 5 trở đi, `docs/dcna/CROSSPINK-TINH-NANG.md` có thẩm quyền ngang thiết kế cho F9a–F13. **Không dịch ngược firmware CrossPink rồi chép code**; chỉ làm lại hành vi và giao diện được mô tả.
 3. `docs/dcna/antigravity/BOI-CANH.md`, rồi toàn bộ thư mục phase được giao.
 
 ### Công cụ đã cấu hình sẵn (xem `docs/dcna/antigravity/HARNESS.md`)

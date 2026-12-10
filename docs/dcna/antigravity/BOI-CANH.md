@@ -14,8 +14,15 @@ Thay firmware CrossPink (fork đóng, không có mã nguồn) trên máy **Metal
 | F3 | Màn hình bật/tắt tối đa 8 đèn Tuya qua Tuya Cloud API | 3 |
 | F7 | Kéo lên/xuống ở viền trái/phải màn hình để chỉnh độ sáng / độ ấm đèn nền | 4 |
 | F8 | Cập nhật OTA trên máy, lấy bản mới từ fork (trang nạp `ota.json`) | 4 |
+| F9a | Nới slot app lên 7,75 MB bằng bảng phân vùng riêng (bắt buộc Cài đầy đủ một lần) | 5 |
+| F9 | Thống kê đọc: thời gian, chuỗi ngày, mục tiêu, lịch đọc, thời gian còn lại | 6 |
+| F10 | Lịch Việt: âm lịch, can chi, tiết khí, giờ hoàng đạo, ngày lễ | 7 |
+| F11 | 6 kiểu màn hình ngủ mới + dòng trạng thái màn ngủ | 7 |
+| F12 | Thư viện: Yêu thích, Đọc kế tiếp, trạng thái đọc, Cùng tác giả, tìm chương | 8 |
+| F13 | Cài đặt nhanh, vùng chạm dọc, gõ Telex, gợn chạm, chỉnh VCOM, hiệu ứng lật trang | 9 |
 
-Thiết kế đầy đủ: `docs/superpowers/specs/2026-12-09-crosspoint-m4p-custom-design.md`.
+Thiết kế đầy đủ: `docs/superpowers/specs/2026-12-09-crosspoint-m4p-custom-design.md` (F1–F8) và
+`docs/dcna/CROSSPINK-TINH-NANG.md` (F9a–F13, làm lại tính năng của CrossPink, không chép code CrossPink).
 
 ## Đã có trên nhánh `m4p-custom` (Giai đoạn 0)
 
@@ -34,6 +41,7 @@ Thiết kế đầy đủ: `docs/superpowers/specs/2026-12-09-crosspoint-m4p-cus
 
 - ESP32-S31, chip id 32, flash 16 MB. Offset: bootloader `0x2000`, partitions `0x8000`, otadata `0xe000`, app0 `0x10000`.
 - Mỗi slot app tối đa `0x640000` byte (6 553 600). Nếu firmware vượt, workflow sẽ dừng.
+- **Phase 5 đổi bảng phân vùng của env custom** (`partitions_m4p_dcna.csv`, slot app `0x7C0000`). Từ bản 0.6.0, các con số bên dưới chỉ còn đúng cho env gốc; giới hạn của bản DCNA đọc từ bảng phân vùng.
 - **Dung lượng còn trống rất ít:** bản 0.1.0 (CrossPoint M4P gốc) đã dùng **6 334 632 / 6 553 600 byte = 96,7%**, chỉ còn khoảng **214 KB**. Mỗi phase phải ghi kích thước trước/sau vào báo cáo. Nếu một phase làm vượt hoặc còn dưới 32 KB trống, **dừng lại báo chủ dự án** kèm hai phương án: (a) tắt tính năng không dùng trong env custom (ví dụ BLE page turner), (b) đổi `partitions.csv` cho env custom để nới slot app (flash 16 MB, `spiffs` đang chiếm 3,4 MB). Phương án (b) bắt buộc **Cài đầy đủ**.
 - RAM tĩnh bản 0.1.0: 122 608 / 327 680 byte (37,4%).
 - Bootloader phải build cùng ESP-IDF với app (`freeink-sdk/docs/metalio-eink4-plus-support.md`).
@@ -58,6 +66,13 @@ Thiết kế đầy đủ: `docs/superpowers/specs/2026-12-09-crosspoint-m4p-cus
 | Plugin / HTTPS | `src/util/PluginHttp.h`, `freeink::SecureHttpClient`, `src/activities/plugins/PluginCatalogActivity.cpp` (giữ một phiên TLS) |
 | Chuỗi dịch | `lib/I18n/translations/{english,vietnamese}.yaml`, sinh code bằng `scripts/gen_i18n.py` |
 | Test host gtest | `test/CMakeLists.txt`, ví dụ `test/progress_comparison/`, `test/protected_paths/` |
+| Bảng phân vùng, giới hạn app | `partitions.csv`; `lib/EpdFont/FlashBlobCache.{h,cpp}` (chỉ máy không PSRAM dùng `spiffs`); `scripts/dcna/make_flash_bundle.py`; `flasher/core.js` (`updateBlockReason`) |
+| Trình đọc chung (thống kê) | `src/activities/reader/ReaderActivity.{h,cpp}` (`onEnter`, `onExit`, `prepareForSleep`, `pageTurn` ảo); `EpubReaderActivity::pageTurn` (~1588), `renderStatusBar` (~2674); `EndOfBookOptions` |
+| Thời gian | `lib/TrustedTime/TrustedTime.h` (`trustedNow`), `lib/hal/HalClock.h` (`localTime`, múi giờ) |
+| Màn ngủ | `src/activities/boot_sleep/SleepActivity.cpp` (`render*SleepScreen`); `CrossPointSettings::SLEEP_SCREEN_MODE` (chỉ thêm cuối) |
+| Thư viện | `src/activities/library/LibraryListActivity.cpp` (tab Gần đây/Tên/Tác giả, `OptionPopup`); `lib/LibraryIndex/`; `src/RecentBooksStore.h` |
+| Bàn phím | `src/activities/util/KeyboardEntryActivity.{h,cpp}`; layout trong `freeink-sdk/libs/ui/FreeInkUI/.../keyboard.h` (không sửa SDK) |
+| VCOM | `freeink-sdk/libs/display/FreeInkDisplay/src/driver/EpdiyDriver.cpp` (`epd_set_vcom`), `MetalioPlusEpdBoard.h` (`DEFAULT_VCOM_MV = 1200`) |
 
 ## Quyết định đã chốt (không tự ý đổi)
 
@@ -67,8 +82,9 @@ Thiết kế đầy đủ: `docs/superpowers/specs/2026-12-09-crosspoint-m4p-cus
 4. Tự đồng bộ: mặc định **Bật** cả khi ngủ lẫn khi mở sách; pin < 15% thì bỏ qua; tối đa 10 giây; lỗi thì im lặng; **không bao giờ tự lùi**.
 5. Fork riêng, env build riêng, mọi tính năng có cờ để tắt.
 6. OTA trên máy bị **tắt** từ Phase 1 đến Phase 3 (để không tải nhầm bản gốc). Phase 4 **bật lại OTA nhưng chỉ lấy bản DCNA** từ `https://tuongsupra.github.io/crosspoint-reader/firmware/ota.json`, kiểm tra SHA-256, và từ chối OTA khi bản mới cần bootloader/bảng phân vùng khác (phải Cài đầy đủ qua trang web).
+7. Tính năng lấy từ CrossPink (F9a–F13): chỉ làm lại hành vi và giao diện quan sát được, **không** dịch ngược rồi chép code. Các quyết định riêng nằm ở cuối `docs/dcna/CROSSPINK-TINH-NANG.md`. Không làm giới hạn sạc pin.
 
-## Lỗi nhỏ còn nợ từ review Giai đoạn 0 (xử lý ở Phase 5)
+## Lỗi nhỏ còn nợ từ review Giai đoạn 0 (xử lý ở Phase 10)
 
 1. Chế độ Cập nhật ghi otadata trước firmware → đổi thứ tự thành firmware trước, otadata sau.
 2. Khôi phục chỉ kiểm tra kích thước 16 MB → kiểm tra thêm byte `0x2000 == 0xE9` và chip id ở `0x200C–0x200D == 32`.

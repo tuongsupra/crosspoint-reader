@@ -30,3 +30,5 @@ Flash offsets (ESP32-S31): bootloader `0x2000`, partitions `0x8000`,
 boot_app0 `0xe000`, app `0x10000` (max `0x640000` bytes).
 
 User guide (Vietnamese): `docs/dcna/HUONG_DAN.md`.
+
+Tính năng làm lại từ CrossPink (Phase 5–9): `docs/dcna/CROSSPINK-TINH-NANG.md`.

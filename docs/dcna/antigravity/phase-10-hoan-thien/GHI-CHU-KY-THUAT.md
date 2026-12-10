@@ -1,4 +1,4 @@
-# Ghi chú kỹ thuật Phase 5
+# Ghi chú kỹ thuật Phase 10
 
 ## 1. Danh sách móc DCNA trong file gốc (để giải quyết xung đột)
 
@@ -18,7 +18,16 @@ Agent cập nhật bảng này sau mỗi phase. Bảng dưới là dự kiến t
 | `src/network/ProtectedPaths.h` | thêm `tuya.json` | 3 |
 | `src/network/OtaUpdater.cpp`, `OtaUpdateActivity.cpp` | OTA từ fork qua `ota.json` (thay chỗ tắt OTA của Phase 1) | 4 |
 | `src/activities/reader/ReaderUtils.h`, `EpubReaderActivity.cpp` | kéo viền chỉnh đèn, nhường cử chỉ cho lật trang | 4 |
-| `lib/I18n/translations/{english,vietnamese}.yaml` | khóa `STR_DCNA_*` | 1–3 |
+| `platformio.ini`, `partitions_m4p_dcna.csv`, `scripts/dcna/*` | bảng phân vùng riêng của env custom, giới hạn kích thước đọc từ bảng | 5 |
+| `src/activities/reader/ReaderActivity.{h,cpp}`, `EpubReaderActivity.cpp` (`renderStatusBar`), `StatusBarSettingsActivity.cpp`, `HomeActivity.cpp`, `EpubReaderMenuActivity.cpp` | bộ ghi thống kê, thời gian còn lại, mục Thống kê đọc | 6 |
+| `src/activities/boot_sleep/SleepActivity.cpp`, `CrossPointSettings.h` (`SLEEP_SCREEN_MODE` thêm cuối), `SettingsList.cpp` | 6 kiểu màn ngủ mới, dòng trạng thái màn ngủ; mục Lịch Việt ở màn chính | 7 |
+| `LibraryListActivity.cpp`, `EndOfBookOptions.cpp`, `EpubReaderChapterSelectionActivity.cpp`, các chỗ đổi/xóa đường dẫn sách | tab Yêu thích/Đọc kế tiếp, trạng thái, Mở sách kế tiếp, tìm chương | 8 |
+| `ReaderUtils.h`, `KeyboardEntryActivity.cpp`, `MappedInputManager` (nếu cần) | vùng chạm dọc, Telex, Cài đặt nhanh, gợn chạm, hiệu ứng lật trang | 9 |
+| `lib/I18n/translations/{english,vietnamese}.yaml` | khóa `STR_DCNA_*` | 1–9 |
+
+File mới hoàn toàn của DCNA (không xung đột khi merge): `src/dcna/`, `src/activities/dcna/`,
+`lib/ReadingStats/`, `lib/VnCalendar/`, `lib/LibraryLists/`, `lib/VnInput/`, `test/dcna*/`. Danh sách chính
+xác lấy từ báo cáo của từng phase.
 
 Nguyên tắc khi xung đột:
 1. Lấy phiên bản upstream.
